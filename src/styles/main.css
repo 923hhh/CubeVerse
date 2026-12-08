@@ -1,0 +1,23 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html,
+body,
+#voxel-canvas {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b101c;
+}
+
+#voxel-canvas {
+  display: block;
+  touch-action: none;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}

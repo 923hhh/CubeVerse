@@ -1,0 +1,18 @@
+{
+  "name": "one-cubic",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "一立方 · One Cubic — 固定视角 3D 日式体素动态壁纸（鸟居神社 / 坂道小巷 / 田园电车，实时昼夜、四季与天气联动）",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.7"
+  }
+}
