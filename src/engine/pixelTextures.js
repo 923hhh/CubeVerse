@@ -132,23 +132,16 @@ export function makeRoofTileTexture(repeatX = 4, repeatY = 3) {
       ctx.fillStyle = '#283347';
       ctx.fillRect(0, 0, w, h);
       for (let x = 0; x < w; x += 4) {
-        ctx.fillStyle = '#334059';
+        ctx.fillStyle = '#303d52';
         ctx.fillRect(x, 0, 2, h);
-        ctx.fillStyle = '#1e2738';
+        ctx.fillStyle = '#242e42';
         ctx.fillRect(x + 2, 0, 1, h);
       }
       for (let y = 0; y < h; y += 8) {
-        ctx.fillStyle = 'rgba(12, 16, 26, 0.45)';
+        ctx.fillStyle = 'rgba(12, 16, 26, 0.22)';
         ctx.fillRect(0, y, w, 1);
         ctx.fillStyle = 'rgba(130, 160, 210, 0.12)';
         ctx.fillRect(0, y + 1, w, 1);
-      }
-      // Subtle pixel weathering
-      for (let i = 0; i < 65; i++) {
-        const px = Math.floor(((Math.sin(i * 41.2) * 0.5 + 0.5) * w)) % w;
-        const py = Math.floor(((Math.cos(i * 19.7) * 0.5 + 0.5) * h)) % h;
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)';
-        ctx.fillRect(px, py, 1, 1);
       }
     },
     repeatX,
@@ -206,10 +199,10 @@ export function makePlasterTexture(baseHex = '#6c686d', repeatX = 2, repeatY = 2
         for (let x = 0; x < w; x++) {
           const n = Math.sin(x * 19.3 + y * 47.1) * 43758.5453;
           const f = n - Math.floor(n);
-          if (f > 0.72) {
+          if (f > 0.94) {
             ctx.fillStyle = 'rgba(255, 245, 232, 0.07)';
             ctx.fillRect(x, y, 1, 1);
-          } else if (f < 0.24) {
+          } else if (f < 0.06) {
             ctx.fillStyle = 'rgba(15, 18, 28, 0.09)';
             ctx.fillRect(x, y, 1, 1);
           }

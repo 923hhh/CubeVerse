@@ -43,8 +43,8 @@ export function buildHillsideAlleyWorld() {
   const matDarkRoof = new THREE.MeshStandardMaterial({ map: makeRoofTileTexture(4, 2), color: 0x6c7d99, roughness: 0.78 });
   const matRustRoof = new THREE.MeshStandardMaterial({ map: makeRoofTileTexture(4, 2), color: 0x996d60, roughness: 0.8 });
   const matGreenRoof = new THREE.MeshStandardMaterial({ map: makeRoofTileTexture(4, 2), color: 0x5c8276, roughness: 0.8 });
-  const matPlaster = new THREE.MeshStandardMaterial({ map: makePlasterTexture('#968b8c', 2, 2), roughness: 0.85 });
-  const matDarkPlaster = new THREE.MeshStandardMaterial({ map: makePlasterTexture('#6d7382', 2, 2), roughness: 0.88 });
+  const matPlaster = new THREE.MeshStandardMaterial({ map: makePlasterTexture('#b49b87', 2, 2), roughness: 0.85 });
+  const matDarkPlaster = new THREE.MeshStandardMaterial({ map: makePlasterTexture('#647288', 2, 2), roughness: 0.88 });
   const matCreamPlaster = new THREE.MeshStandardMaterial({ map: makePlasterTexture('#b5aa96', 2, 2), roughness: 0.85 });
   const matOchrePlaster = new THREE.MeshStandardMaterial({ map: makePlasterTexture('#a88f78', 2, 2), roughness: 0.85 });
   const matWood = new THREE.MeshStandardMaterial({ map: makeWoodSidingTexture(3, 2), roughness: 0.84 });
@@ -240,12 +240,13 @@ export function buildHillsideAlleyWorld() {
 
   // Shopfront details: orange crate + sleeping curled alley cat, stools, hydrangea pots & vintage bicycle
   const matWarmWood = new THREE.MeshStandardMaterial({ color: 0x7a4e32, roughness: 0.78 });
-  addBox(house, 0.56, 0.44, 0.46, new THREE.MeshStandardMaterial({ color: 0xc97434, roughness: 0.7 }), -2.75, 0.42, 2.48);
+  addBox(house, 0.56, 0.44, 0.46, new THREE.MeshStandardMaterial({ color: 0x734235, roughness: 0.7 }), -2.75, 0.42, 2.48);
   // Curled Orange Alley Cat sleeping on the warm crate (breathing + occasional tail twitch!)
   const cat = new THREE.Group();
   cat.position.set(-2.74, 0.65, 2.48);
-  cat.rotation.y = 0.45;
-  const matCat = new THREE.MeshStandardMaterial({ color: 0xd98a3b, roughness: 0.82 });
+  cat.rotation.y = -0.22;
+  cat.scale.setScalar(1.35);
+  const matCat = new THREE.MeshStandardMaterial({ color: 0xf29b43, roughness: 0.82 });
   const matCatBelly = new THREE.MeshStandardMaterial({ color: 0xf0dec2, roughness: 0.85 });
   const catBody = addBox(cat, 0.3, 0.16, 0.22, matCat, 0, 0.08, 0, false, false);
   addBox(cat, 0.16, 0.15, 0.16, matCat, 0.14, 0.12, 0.03, false, false);
@@ -310,7 +311,7 @@ export function buildHillsideAlleyWorld() {
   // ==========================================================================
   // 3. UTILITY POLE, CONVEX MIRROR, STAIRS, RED HANDRAIL & VENDING MACHINE
   // ==========================================================================
-  const poleX = 2.0;
+  const poleX = 2.86;
   const poleZ = 2.45;
   const poleCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 8.2, 10), matPole);
   poleCyl.position.set(poleX, 4.1, poleZ);
@@ -432,7 +433,8 @@ export function buildHillsideAlleyWorld() {
   // Curious Sitting Black Tuxedo Cat on the stone retaining wall watching the alley & vending machine!
   const wallCat = new THREE.Group();
   wallCat.position.set(6.45, 2.62, 1.38);
-  wallCat.rotation.y = -0.55;
+  wallCat.rotation.y = 0.06;
+  wallCat.scale.setScalar(1.35);
   const matBlackCat = new THREE.MeshStandardMaterial({ color: 0x1d212b, roughness: 0.82 });
   const matCatWhite = new THREE.MeshStandardMaterial({ color: 0xe6e8ed, roughness: 0.85 });
   const matCatEye = new THREE.MeshBasicMaterial({ color: 0xe8c75a });
@@ -784,9 +786,9 @@ export function buildHillsideAlleyWorld() {
       // Intimate, rich close-up 16:9 Fixed Wallpaper framing: Hero machiya, noren, cats, stairs, vending & reflections fill the frame!
       hero: {
         label: '坂道小巷',
-        pos: [15.4, 10.2, 16.4],
-        target: [0.85, 2.55, 0.90],
-        zoom: 1.22,
+        pos: [11.45, 10.1, 19.2],
+        target: [0.35, 2.45, 1.2],
+        zoom: 1.15,
       },
     },
     rainBounds: { xMin: -14, xMax: 14, zMin: -10, zMax: 12, yMin: 0.1, yMax: 13 },
@@ -800,11 +802,11 @@ export function buildHillsideAlleyWorld() {
       reflector.material.uniforms.uFogColor.value.setHex(env.fog);
       reflector.material.uniforms.uFogDensity.value = env.fogD * 0.6;
 
-      matShopWin.emissiveIntensity = 0.10 + nf * 0.56;
+      matShopWin.emissiveIntensity = 0.14 + nf * 0.56;
       mat2FWin.emissiveIntensity = 0.08 + nf * 0.48;
       matSideWin.emissiveIntensity = 0.08 + nf * 0.50;
       matNeighborWin.emissiveIntensity = 0.08 + nf * 0.42;
-      vmFrontMat.emissiveIntensity = 0.22 + nf * 0.36;
+      vmFrontMat.emissiveIntensity = 0.12 + nf * 0.33;
       matSignFace.emissiveIntensity = 0.08 + nf * 0.46;
 
       // Gentle evening breeze sway on the shopfront indigo noren curtain

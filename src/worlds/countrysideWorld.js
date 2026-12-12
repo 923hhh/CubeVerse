@@ -82,6 +82,14 @@ export function buildCountrysideWorld() {
   // Continuous village grassy embankment behind the tracks (z = -38..-1.2)
   addBox(root, 130, 0.65, 36.0, matGrass, 0, 0.25, -19.2, false, true);
 
+  // Low field boundaries keep the station silhouette clear above the tracks.
+  for (const z of [-10, -15, -21]) {
+    addBox(root, 60, 0.3, 0.42, matDike, 0, 0.66, z);
+  }
+  for (const x of [-16, -9, -3, 6, 15]) {
+    addBox(root, 0.45, 0.26, 11, matDike, x, 0.64, -15.5);
+  }
+
   // Instanced Continuous Earthen Paddy Dikes (Aze) stretching across the entire valley floor!
   const dikeSpecs = [];
   for (let z = 5.4; z <= 32.0; z += 5.4) dikeSpecs.push([0, 0.09, z, 96, 0.22, 0.52]);
@@ -101,33 +109,79 @@ export function buildCountrysideWorld() {
   dikeInst.instanceMatrix.needsUpdate = true;
   root.add(dikeInst);
 
-  // Instanced Emerald Rice Shoots across the visible & mid-distance flooded paddies!
+  // One draw call for the field. Rebuild the clumps only when the season changes.
   const roadX = 3.6;
+  const heronSpots = [[-3.7, 3.85, 0.8, 0.2], [-1.0, 7.65, -0.55, 3.4]];
   const riceCoords = [];
-  for (let rx = -18.5; rx <= 18.5; rx += 1.05) {
-    if (Math.abs(rx - roadX) < 1.8) continue;
-    for (let rz = 1.9; rz <= 18.0; rz += 1.05) {
-      if (Math.abs((rz % 5.4) - 0.0) < 0.45) continue;
-      riceCoords.push([rx, rz]);
+  for (let x = -18.5; x <= 18.5; x += 0.68) {
+    const dike = -28 + Math.round((x + 28) / 8.5) * 8.5;
+    if (Math.abs(x - roadX) < 1.55 || Math.abs(x - dike) < 0.48) continue;
+    for (let z = 1.75; z <= 18; z += 0.68) {
+      if (Math.abs(z - Math.round(z / 5.4) * 5.4) < 0.45) continue;
+      riceCoords.push([x, z, heronSpots.some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 0.73)]);
     }
   }
-  const riceMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88 });
-  const riceInst = new THREE.InstancedMesh(UNIT_BOX, riceMat, riceCoords.length);
-  const cTmp = new THREE.Color();
-  // Neutral luminance variation so riceMat.color cleanly tints Spring/Summer/Golden-Autumn/Winter!
-  const ricePal = [0xd6ded0, 0xe8eee0, 0xc5cfbe, 0xf2f5eb];
-  riceCoords.forEach(([rx, rz], i) => {
-    dummy.position.set(rx + ((i % 3) - 1) * 0.06, 0.14, rz);
-    dummy.scale.set(0.11, 0.26 + (i % 3) * 0.04, 0.11);
-    dummy.rotation.set(0, (i % 4) * 0.4, 0);
-    dummy.updateMatrix();
-    riceInst.setMatrixAt(i, dummy.matrix);
-    cTmp.setHex(ricePal[i % ricePal.length]);
-    riceInst.setColorAt(i, cTmp);
-  });
-  riceInst.instanceMatrix.needsUpdate = true;
-  if (riceInst.instanceColor) riceInst.instanceColor.needsUpdate = true;
-  root.add(riceInst);
+  const rice = new THREE.InstancedMesh(UNIT_BOX, new THREE.MeshStandardMaterial({ roughness: 0.92 }), riceCoords.length * 7);
+  // Bend all pieces of a plant together, keeping the roots on the ground.
+  const breeze = { value: 0 };
+  rice.material.onBeforeCompile = (shader) => {
+    shader.uniforms.breeze = breeze;
+    shader.vertexShader = 'uniform float breeze;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+       vec3 plant = (instanceMatrix * vec4(position, 1.0)).xyz;
+       float wave = sin(plant.x * 0.76 + plant.z * 0.49 - breeze);
+       transformed += inverse(mat3(instanceMatrix)) * vec3(wave * plant.y * plant.y * 0.17, 0.0, 0.0);`
+    );
+  };
+  const field = addBox(root, 120, 0.12, 38, new THREE.MeshStandardMaterial(), 0, -0.06, 20, false, true);
+  root.add(rice);
+  const color = new THREE.Color();
+  let plantedSeason;
+  function growRice(season) {
+    if (season === plantedSeason) return;
+    plantedSeason = season;
+    const winter = season === 'winter';
+    const autumn = season === 'autumn';
+    const young = season === 'spring';
+    field.visible = autumn || winter;
+    field.material.color.setHex(winter ? 0xbfced9 : 0x957341);
+    paddyWater.visible = !field.visible;
+    const stalk = winter ? 0xab966f : autumn ? 0xc98e2d : young ? 0x82cb5c : 0x539932;
+    rice.count = 0;
+    function segment(x, y, z, width, height, tilt, tint, light) {
+      dummy.position.set(x, y, z);
+      dummy.scale.set(width, height, width);
+      dummy.rotation.set(0, 0, tilt);
+      dummy.updateMatrix();
+      rice.setMatrixAt(rice.count, dummy.matrix);
+      rice.setColorAt(rice.count++, color.setHex(tint).multiplyScalar(light));
+    }
+    riceCoords.forEach(([x, z, byHeron], i) => {
+      const variation = Math.sin(x * 13.4 + z * 6.7);
+      if (paddyWater.visible && byHeron) return;
+      if (winter && Math.sin(x * 1.3 + z) + Math.cos(z * 2.6) + variation < 0.72) return;
+      x += variation * 0.065;
+      z += Math.sin(i * 8.3) * 0.06;
+      const h = (winter ? 0.17 : young ? 0.24 : autumn ? 0.68 : 0.54) * (1 + 0.13 * variation);
+      const light = 0.93 + 0.17 * Math.sin(x + z * 1.8) + 0.09 * variation;
+      segment(x, h / 2, z, 0.075, h, 0, stalk, light);
+      for (const side of [-1, 1]) {
+        segment(x + side * h * 0.22, h * 0.38, z, 0.062, h * 0.82, -side * 0.48, stalk, light * 1.2);
+        if (!winter && !young) {
+          segment(x + side * 0.08, h * 0.39, z + side * 0.1, 0.072, h * 0.79, -side * 0.24, stalk, light * 0.75);
+        }
+      }
+      if (autumn) {
+        const side = i % 3 ? 1 : -1;
+        segment(x + side * 0.085, h, z, 0.088, 0.22, -side * 1.4, 0xffd354, light);
+        segment(x + side * 0.20, h - 0.08, z, 0.095, 0.19, side * 0.42, 0xf6b83d, light);
+      }
+    });
+    rice.instanceMatrix.needsUpdate = true;
+    rice.instanceColor.needsUpdate = true;
+    rice.computeBoundingSphere();
+  }
 
   // Hero Uniform-Voxel Trees framing the Kominka, station & hillside (transform vividly across all 4 seasons!)
   const vb = new VoxelBatch(S);
@@ -135,13 +189,23 @@ export function buildCountrysideWorld() {
   vb.addVoxelTree(-28, 2, -22, 'summer', 1.12, 13);
   vb.addVoxelTree(-22, 2, -11, 'ginkgo', 0.92, 15);
   vb.addVoxelTree(-26, 2, -14, 'summer', 1.05, 11);
-  vb.addVoxelTree(-18, 2, -16, 'summer', 1.12, 1);
+  vb.addVoxelTree(-21, 2, -19, 'summer', 1.12, 1);
   vb.addVoxelTree(-10, 2, -24, 'pine', 1.22, 2);
   vb.addVoxelTree(2, 2, -28, 'pine', 1.18, 16);
-  vb.addVoxelTree(10, 2, -21, 'summer', 1.1, 3);
+  vb.addVoxelTree(12, 2, -33, 'summer', 1.1, 3);
   vb.addVoxelTree(24, 2, -16, 'summer', 1.12, 4);
-  vb.addVoxelTree(26, 2, -9, 'ginkgo', 0.96, 5);
+  vb.addVoxelTree(29, 2, -12, 'ginkgo', 0.96, 5);
   vb.addVoxelTree(38, 2, -22, 'summer', 1.1, 12);
+  // Small clumps of grass and low hedges, tinted by the current season.
+  for (let i = 0; i < 155; i++) {
+    const x = (i * 37) % 105 - 56;
+    const z = -9 - (i * 17) % 53;
+    if (Math.abs(x) < 24 && z > -32) continue;
+    vb.box(x, 2, z, x + i % 4, 2, z, 0x648746, 0.02, 'ground', i % 3 ? 'top' : 'low');
+  }
+  for (let i = 0; i < 11; i++) {
+    vb.addVoxelTree(-52 + i * 8, 2, -47 - (i % 3) * 3, i % 3 ? 'pine' : 'summer', 0.72 + (i % 4) * 0.08, i + 25);
+  }
   const floraMesh = vb.buildMesh({ roughness: 0.88, metalness: 0.02 });
   root.add(floraMesh);
 
@@ -164,12 +228,16 @@ export function buildCountrysideWorld() {
   tiesInst.instanceMatrix.needsUpdate = true;
   root.add(tiesInst);
 
-  // Continuous village tarmac lane extending far across the paddies & behind the village!
-  addBox(root, 2.3, 0.34, 80.0, matRoad, roadX, 0.24, 4.0, false, true);
+  // The crossing deck sits above the sleepers and just below the two rails.
+  addBox(root, 2.3, 0.34, 42, matRoad, roadX, 0.24, 22, false, true);
+  addBox(root, 2.3, 0.06, 2.1, matRoad, roadX, 0.435, 0, false, true);
+  const approach = addBox(root, 2.3, 0.12, 1.45, matRoad, roadX, 0.47, -1.76, false, true);
+  approach.rotation.x = 0.11;
+  addBox(root, 4.5, 0.05, 0.84, matGravel, 2.42, 0.59, -2.88, false, true);
   // Crisp white painted country road edge lines & low wooden bridge curbs across the paddy lane
   const matRoadLine = new THREE.MeshStandardMaterial({ color: 0xc9c4b8, roughness: 0.78 });
-  addBox(root, 0.08, 0.02, 24.0, matRoadLine, roadX - 0.98, 0.42, 11.5, false, true);
-  addBox(root, 0.08, 0.02, 24.0, matRoadLine, roadX + 0.98, 0.42, 11.5, false, true);
+  addBox(root, 0.08, 0.02, 24.0, matRoadLine, roadX - 0.98, 0.42, 13.05, false, true);
+  addBox(root, 0.08, 0.02, 24.0, matRoadLine, roadX + 0.98, 0.42, 13.05, false, true);
   for (let bz = 3.2; bz <= 12.2; bz += 3.0) {
     for (const side of [-1, 1]) {
       addBox(root, 0.09, 0.56, 0.09, matWhite, roadX + side * 1.18, 0.56, bz);
@@ -263,7 +331,15 @@ export function buildCountrysideWorld() {
   const farm = new THREE.Group();
   farm.position.set(-0.6, 0.52, -5.6);
   root.add(farm);
-  addBox(farm, 5.6, 2.2, 3.8, matPlaster, 0, 1.1, 0);
+  addBox(farm, 5.6, 2.5, 3.8, matPlaster, 0, 1.25, 0);
+  const gable = new THREE.Shape();
+  gable.moveTo(-1.9, 0);
+  gable.lineTo(1.9, 0);
+  gable.lineTo(0, 1.08);
+  const attic = new THREE.ExtrudeGeometry(gable, { depth: 5.6, bevelEnabled: false });
+  attic.rotateY(Math.PI / 2);
+  attic.translate(-2.8, 2.5, 0);
+  farm.add(new THREE.Mesh(attic, matWood));
   addBox(farm, 5.7, 0.64, 3.9, matWood, 0, 0.32, 0);
   addBox(farm, 4.0, 1.38, 0.1, matWarmWin, 0, 1.14, 1.92, false, false);
   addBox(farm, 0.1, 1.28, 1.8, matWarmWin, 2.82, 1.14, 0.15, false, false);
@@ -309,8 +385,9 @@ export function buildCountrysideWorld() {
   // ==========================================================================
   // Friendly Shiba Inu (柴犬) sitting in the open yard in front of the Kominka — clear of the postbox & watching the train!
   const shiba = new THREE.Group();
-  shiba.position.set(0.05, 0.54, -2.85);
+  shiba.position.set(0.95, 0.615, -2.85);
   shiba.rotation.y = 0.22;
+  shiba.scale.setScalar(1.24);
   const matShibaTan = new THREE.MeshStandardMaterial({ color: 0xd18a43, roughness: 0.82 });
   const matShibaCream = new THREE.MeshStandardMaterial({ color: 0xf2e4cc, roughness: 0.85 });
   addBox(shiba, 0.3, 0.36, 0.38, matShibaTan, 0, 0.24, 0);
@@ -337,7 +414,7 @@ export function buildCountrysideWorld() {
   const matHeronW = new THREE.MeshStandardMaterial({ color: 0xedeae4, roughness: 0.72 });
   const matHeronB = new THREE.MeshStandardMaterial({ color: 0xd9a13b, roughness: 0.55 });
   const paddyHerons = [];
-  for (const [hx, hz, rotY, phase] of [[-3.7, 3.85, 0.8, 0.2], [-2.1, 7.65, -0.55, 3.4]]) {
+  for (const [hx, hz, rotY, phase] of heronSpots) {
     const hGrp = new THREE.Group();
     hGrp.position.set(hx, 0.02, hz);
     hGrp.rotation.y = rotY;
@@ -354,7 +431,7 @@ export function buildCountrysideWorld() {
     hBody.add(hNeck);
     hGrp.add(hBody);
     root.add(hGrp);
-    paddyHerons.push({ body: hBody, neck: hNeck, phase });
+    paddyHerons.push({ group: hGrp, body: hBody, neck: hNeck, phase });
   }
 
   // Three tiny Swallows/Sparrows perched peacefully on the overhead power line between x=-5.6 and x=+6.8!
@@ -491,7 +568,9 @@ export function buildCountrysideWorld() {
   const train = new THREE.Group();
   const matTrainGreen = new THREE.MeshStandardMaterial({ color: 0x2b6147, roughness: 0.48 });
   const matTrainCream = new THREE.MeshStandardMaterial({ color: 0xede4ce, roughness: 0.5 });
-  const matTrainWin = new THREE.MeshBasicMaterial({ color: 0xdcc082 });
+  const dayGlass = new THREE.Color(0x467388);
+  const litGlass = new THREE.Color(0xffcd7a);
+  const matTrainWin = new THREE.MeshBasicMaterial();
   const matHeadLight = new THREE.MeshBasicMaterial({ color: 0xebdfb8 });
   const matTailLight = new THREE.MeshBasicMaterial({ color: 0xd94338 });
   const matRoofAc = new THREE.MeshStandardMaterial({ color: 0x9aa2ad, roughness: 0.65 });
@@ -509,7 +588,10 @@ export function buildCountrysideWorld() {
     if (isFront) {
       addBox(car, 0.08, 0.5, 1.12, matTrainWin, 2.41, 1.22, 0, false, false);
       addBox(car, 0.09, 0.16, 0.54, matBlack, 2.42, 1.54, 0, false, false); // destination headsign
-      addBox(car, 0.09, 0.18, 0.2, matHeadLight, 2.43, 0.76, 0, false, false);
+      addBox(car, 0.08, 0.48, 0.08, matTrainCream, 2.46, 1.22, 0, false, false);
+      for (const z of [-0.43, 0.43]) {
+        addBox(car, 0.09, 0.16, 0.18, matHeadLight, 2.43, 0.73, z, false, false);
+      }
       addBox(car, 0.58, 0.05, 0.8, matBlack, 1.0, 2.18, 0, false, false);
       addBox(car, 0.05, 0.48, 0.05, matBlack, 1.0, 1.94, -0.22, false, false);
       addBox(car, 0.05, 0.48, 0.05, matBlack, 1.0, 1.94, 0.22, false, false);
@@ -518,7 +600,20 @@ export function buildCountrysideWorld() {
       addBox(car, 0.09, 0.12, 0.14, matTailLight, -2.43, 0.72, -0.42, false, false);
       addBox(car, 0.09, 0.12, 0.14, matTailLight, -2.43, 0.72, 0.42, false, false);
     }
-    for (let w = -2; w <= 2; w++) addBox(car, 0.7, 0.48, 1.42, matTrainWin, w * 0.88, 1.22, 0, false, false);
+    // Recessed door panels, window frames and running gear on the platform side.
+    for (const x of [-1.74, 1.74]) {
+      addBox(car, 0.73, 1.18, 0.05, matBlack, x, 0.93, 0.70, false, false);
+      for (const dx of [-0.16, 0.16]) {
+        addBox(car, 0.28, 1.12, 0.05, matTrainGreen, x + dx, 0.93, 0.73, false, false);
+        addBox(car, 0.22, 0.45, 0.05, matTrainWin, x + dx, 1.22, 0.76, false, false);
+      }
+      addBox(car, 0.86, 0.24, 1.3, matBlack, x, 0.15, 0, false, false);
+    }
+    for (const x of [-0.85, 0, 0.85]) {
+      addBox(car, 0.76, 0.53, 1.41, matBlack, x, 1.22, 0, false, false);
+      addBox(car, 0.66, 0.43, 1.43, matTrainWin, x, 1.22, 0, false, false);
+      addBox(car, 0.66, 0.05, 1.45, matTrainCream, x, 1.32, 0, false, false);
+    }
     return car;
   }
   train.add(makeCar(2.6, true));
@@ -552,18 +647,21 @@ export function buildCountrysideWorld() {
       // Tight, centered 16:9 Fixed Wallpaper framing: Kominka, Station, Fumikiri & Passing Enoden Train take center stage!
       hero: {
         label: '田园电车',
-        pos: [14.8, 11.2, 16.0],
-        target: [0.45, 1.65, -1.35],
-        zoom: 1.20,
+        pos: [10.85, 11.45, 18.05],
+        target: [0.65, 1.65, -1.15],
+        zoom: 1.05,
       },
     },
     rainBounds: { xMin: -16, xMax: 16, zMin: -12, zMax: 16, yMin: 0.2, yMax: 13 },
     update(time, dt, env) {
       const nf = env.nightFactor;
       const litMul = 0.2 + nf * 1.05;
+      const season = env.season || 'summer';
+      growRice(season);
+      breeze.value = time * 1.35;
       paddyWater.material.uniforms.uTime.value = time;
       paddyWater.material.uniforms.uRainRipple.value = Math.max(0.14, env.rainIntensity);
-      paddyWater.material.uniforms.uWetness.value = THREE.MathUtils.lerp(0.86, 0.95, nf);
+      paddyWater.material.uniforms.uWetness.value = THREE.MathUtils.lerp(0.69, 0.85, nf);
       paddyWater.material.uniforms.uFogColor.value.setHex(env.fog);
       paddyWater.material.uniforms.uFogDensity.value = env.fogD * 0.6;
 
@@ -574,7 +672,7 @@ export function buildCountrysideWorld() {
       matWarmWin.emissiveIntensity = 0.08 + nf * 0.54;
 
       // Graceful 18-second valley crossing cycle so the Enoden train is prominently visible in the focused frame!
-      const phase = ((time + 5.0) % 18.0) / 18.0;
+      const phase = ((time + 8.1) % 18.0) / 18.0;
       const tx = THREE.MathUtils.lerp(-24, 24, phase);
       train.position.x = tx;
 
@@ -589,40 +687,36 @@ export function buildCountrysideWorld() {
         cl.lampR.material = warningActive && !blink ? matRedOn : matRedOff;
       }
 
+      matTrainWin.color.copy(dayGlass).lerp(litGlass, nf * nf);
       trainLight.intensity = 0.6 + nf * 2.8;
       for (const l of lights) l.light.intensity = l.base * litMul;
 
       // Full 4-Season World Transformation (Village Trees, Grass Embankment, Dikes, Rice Ears, Water & Snow Roofs!)
-      const season = env.season || 'summer';
       floraMesh.userData.applySeason(season);
       summerEgg.visible = season === 'summer';
       winterEgg.visible = season === 'winter';
       if (season === 'spring') {
         matGrass.color.setHex(0x528044);
         matDike.color.setHex(0x63914e);
-        riceMat.color.setHex(0x93cf63); // fresh tender spring shoots
         paddyDay.setHex(0x30638f);
         driftInst.visible = true;
         driftMat.color.setHex(0xffb5cf); // pink sakura petals
       } else if (season === 'autumn') {
         matGrass.color.setHex(0x616336);
         matDike.color.setHex(0x78723e);
-        riceMat.color.setHex(0xf0be42); // rich golden harvest rice ears!
         paddyDay.setHex(0x2a4d6e);
         driftInst.visible = true;
         driftMat.color.setHex(0xd95632); // fiery autumn leaves
       } else if (season === 'winter') {
         matGrass.color.setHex(0xd6e3f0); // snow-covered village hillside!
         matDike.color.setHex(0xdde8f2); // snow-blanketed paddy dikes!
-        riceMat.color.setHex(0x7d725b); // quiet winter stubble
         paddyDay.setHex(0x456580); // frosty winter mirror water
         driftInst.visible = true;
         driftMat.color.setHex(0xe3edf7); // crisp winter snowflakes
       } else {
-        matGrass.color.setHex(0x345c2d);
+        matGrass.color.setHex(0x527749);
         matDike.color.setHex(0x47733a);
-        riceMat.color.setHex(0x528f3d); // lush emerald summer rice
-        paddyDay.setHex(0x1f5987);
+        paddyDay.setHex(0x226e88);
         driftInst.visible = false; // clean serene summer air
       }
 
@@ -661,6 +755,7 @@ export function buildCountrysideWorld() {
 
       // Wading Paddy Herons gentle pecking & surveying
       for (const h of paddyHerons) {
+        h.group.visible = paddyWater.visible;
         const p = (time * 0.14 + h.phase) % 1.0;
         const dip = p > 0.74 && p < 0.88 ? Math.sin(((p - 0.74) / 0.14) * Math.PI) : 0;
         h.body.rotation.x = dip * 0.52;

@@ -1,15 +1,16 @@
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 /**
- * Ultra-Lightweight Pixel-Art Grading Pass (runs directly at native half-res pixel buffer!).
- * Adds subtle 4x4 ordered Bayer dithering in twilight shadows + warm gallery vignette.
+ * HD-2D Pixel-Voxel Color Grading Pass (runs directly on the crisp pixel raster buffer!).
+ * Combines subtle 4x4 ordered Bayer pixel dithering in twilight gradients with rich
+ * MagicaVoxel highlight preservation and warm focal vignette.
  */
 export function createPixelGradePass() {
   return new ShaderPass({
     uniforms: {
       tDiffuse: { value: null },
-      uDither: { value: 0.014 },
-      uVignette: { value: 0.36 },
+      uDither: { value: 0.008 },
+      uVignette: { value: 0.12 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -49,14 +50,16 @@ export function createPixelGradePass() {
         vec4 texel = texture2D(tDiffuse, vUv);
         vec3 col = texel.rgb + (bayer4(gl_FragCoord.xy) - 0.5) * uDither;
 
-        // Soft highlight preservation & balanced pixel-art saturation (zero blown-out glare)
-        col = col / (1.0 + max(col - 0.85, 0.0) * 0.45);
+        // Indigo shadows and softly warmed highlights, shared across the three scenes.
         float luma = dot(col, vec3(0.299, 0.587, 0.114));
-        col = mix(vec3(luma), col, 1.08);
+        col = mix(vec3(luma), col, 1.06);
+        col += vec3(0.085, 0.100, 0.165) * pow(1.0 - clamp(luma, 0.0, 1.0), 2.5);
+        col *= vec3(1.02, 1.0, 0.975);
+        col = floor(col * 31.0 + 0.5) / 31.0;
 
-        // Soft cinematic focal vignette pulling attention toward the hero subject
-        vec2 dist = (vUv - vec2(0.5, 0.5)) * vec2(1.42, 1.52);
-        col *= clamp(1.0 - dot(dist, dist) * uVignette, 0.58, 1.0);
+        // Warm gallery vignette drawing the eye toward the sanctuary
+        vec2 dist = (vUv - vec2(0.5, 0.5)) * vec2(1.38, 1.48);
+        col *= clamp(1.0 - dot(dist, dist) * uVignette, 0.62, 1.0);
 
         gl_FragColor = vec4(max(col, 0.0), texel.a);
       }

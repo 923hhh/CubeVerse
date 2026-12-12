@@ -29,10 +29,10 @@ const SEASON_PALETTES = {
     ground: { top: 0x47733e, mid: 0x3a6134, low: 0x2f522b, deep: 0x254223 },
   },
   autumn: {
-    canopy: { top: 0xff703d, mid: 0xd93829, low: 0xa62022, deep: 0x6e141c },
-    canopy_alt: { top: 0xffe066, mid: 0xf2bc38, low: 0xd49226, deep: 0xa66a1c },
-    // Burnished golden-amber Japanese larch spires (Karamatsu) so ALL trees turn vivid autumn!
-    pine: { top: 0xeba13b, mid: 0xc26929, low: 0x8f411e, deep: 0x592415 },
+    canopy: { top: 0xff7b42, mid: 0xd93226, low: 0x9e1b22, deep: 0x5c1019 },
+    canopy_alt: { top: 0xffe670, mid: 0xf2b632, low: 0xcf781f, deep: 0x823f16 },
+    // Noble evergreen shrine Sugi cedars & pines (deep emerald-pine contrasting vividly with fiery autumn maples!)
+    pine: { top: 0x438a62, mid: 0x296346, low: 0x1a4533, deep: 0x0f2b21 },
     ground: { top: 0x696d42, mid: 0x575c38, low: 0x474c2f, deep: 0x3a3e27 },
   },
   winter: {

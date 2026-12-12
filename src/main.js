@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 import { buildShrineToriiWorld } from './worlds/shrineToriiWorld.js';
 import { buildHillsideAlleyWorld } from './worlds/hillsideAlleyWorld.js';
@@ -15,18 +16,18 @@ import { RainSoundscape } from './audio/rainAudio.js';
 
 const canvas = document.getElementById('voxel-canvas');
 
-// Crisp Native Pixel-Art Scale: ~1/2.0 CSS resolution for ultra-clean pixels & locked 60 FPS!
-const PIXEL_SCALE = 2.0;
+// Keep the pixel grid stable across 720p, 1080p, 1440p and 4K desktops.
 function getRenderSize() {
+  const scale = Math.max(1, Math.round(window.innerHeight / 360));
   return {
-    w: Math.max(320, Math.round(window.innerWidth / PIXEL_SCALE)),
-    h: Math.max(180, Math.round(window.innerHeight / PIXEL_SCALE)),
+    w: Math.round(window.innerWidth / scale),
+    h: Math.round(window.innerHeight / scale),
   };
 }
 
 const initSize = getRenderSize();
 
-// 1. Renderer
+// 1. Renderer (Crisp un-blurred pixel raster + high-res 2048 PBR lighting & shadows underneath!)
 const renderer = new THREE.WebGLRenderer({
   canvas,
   antialias: false,
@@ -40,12 +41,17 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.94;
+renderer.toneMappingExposure = 0.98;
 
-// 2. Scene & Gradient Sky Dome
+// 2. Scene, Studio Miniature IBL Environment & Gradient Sky Dome
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0f1729);
 scene.fog = new THREE.FogExp2(0x0f1729, 0.0085);
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+const studioEnvRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+scene.environment = studioEnvRT.texture;
+scene.environmentIntensity = 0.36;
+pmremGenerator.dispose();
 const skyDome = createSkyDome();
 scene.add(skyDome.mesh);
 
@@ -62,11 +68,17 @@ const camera = new THREE.OrthographicCamera(
   160
 );
 
-// 4. Lightweight Post-Processing Composer
-const composer = new EffectComposer(renderer);
+// 4. Crisp Pixel-Raster HDR Post-Processing Composer (zero MSAA blur, soft HD-2D lantern bloom!)
+const composerRT = new THREE.WebGLRenderTarget(initSize.w, initSize.h, {
+  type: THREE.HalfFloatType,
+  minFilter: THREE.NearestFilter,
+  magFilter: THREE.NearestFilter,
+  samples: 0,
+});
+const composer = new EffectComposer(renderer, composerRT);
 composer.addPass(new RenderPass(scene, camera));
 
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(initSize.w, initSize.h), 0.12, 0.25, 0.92);
+const bloomPass = new UnrealBloomPass(new THREE.Vector2(initSize.w, initSize.h), 0.16, 0.32, 0.88);
 composer.addPass(bloomPass);
 composer.addPass(new OutputPass());
 composer.addPass(createPixelGradePass());
@@ -82,15 +94,16 @@ scene.add(hemiLight);
 const sunLight = new THREE.DirectionalLight(0x7da8eb, 1.0);
 sunLight.position.set(16, 22, 14);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(1024, 1024);
-sunLight.shadow.camera.left = -20;
-sunLight.shadow.camera.right = 20;
-sunLight.shadow.camera.top = 20;
-sunLight.shadow.camera.bottom = -20;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.left = -16;
+sunLight.shadow.camera.right = 16;
+sunLight.shadow.camera.top = 16;
+sunLight.shadow.camera.bottom = -16;
 sunLight.shadow.camera.near = 2;
-sunLight.shadow.camera.far = 68;
-sunLight.shadow.bias = -0.0006;
-sunLight.shadow.normalBias = 0.03;
+sunLight.shadow.camera.far = 64;
+sunLight.shadow.bias = -0.00035;
+sunLight.shadow.normalBias = 0.018;
+sunLight.shadow.radius = 2.0;
 scene.add(sunLight);
 
 const rimLight = new THREE.DirectionalLight(0x4f78cf, 0.5);
@@ -117,8 +130,8 @@ function getCameraFrustumBasis(cam, targetArr) {
 }
 
 function createRainSystem() {
-  const maxCount = 340;
-  const geo = new THREE.BoxGeometry(0.042, 1.05, 0.042);
+  const maxCount = 350;
+  const geo = new THREE.BoxGeometry(0.036, 0.49, 0.036);
   const mat = new THREE.MeshBasicMaterial({
     color: 0xd6e8fa,
     transparent: true,
@@ -150,7 +163,7 @@ function createRainSystem() {
       const isStorm = intensity > 1.15;
       const activeCount = Math.min(maxCount, Math.round(maxCount * (isStorm ? 1.0 : 0.72)));
       mesh.count = activeCount;
-      mat.opacity = isStorm ? 0.56 : 0.44;
+      mat.opacity = isStorm ? 0.37 : 0.23;
 
       const speedMul = isStorm ? 1.45 : 1.0;
       const windU = isStorm ? 0.42 : 0.11;
@@ -190,8 +203,8 @@ function createRainSystem() {
 }
 
 function createSnowSystem() {
-  const count = 260;
-  const geo = new THREE.BoxGeometry(0.115, 0.115, 0.115);
+  const count = 270;
+  const geo = new THREE.BoxGeometry(0.095, 0.095, 0.095);
   const mat = new THREE.MeshBasicMaterial({
     color: 0xf5f9ff,
     transparent: true,
@@ -301,7 +314,7 @@ function updateDocumentTitle(env) {
 function lockFixedCamera(preset) {
   camera.position.set(...preset.pos);
   camera.lookAt(...preset.target);
-  camera.zoom = preset.zoom;
+  camera.zoom = preset.zoom * Math.min(1, aspect / 1.6);
   camera.updateProjectionMatrix();
 }
 
@@ -361,6 +374,49 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+window.addEventListener('one-cubic:shadow-dirty', () => {
+  renderer.shadowMap.needsUpdate = true;
+  lastShadowSunPos.set(999, 999, 999);
+});
+
+// Clean inspection hook for deterministic preview & QA across time/season/weather
+window.__oneCubic = {
+  loadWorld,
+  setTimePreset(id) {
+    const map = { auto: 0, dawn: 1, noon: 2, sunset: 3, bluehour: 4, night: 5 };
+    if (map[id] !== undefined) {
+      envSystem.timePresetIdx = map[id];
+      envSystem.displayHour = envSystem.getActiveHour();
+      lastShadowSunPos.set(999, 999, 999);
+      renderer.shadowMap.needsUpdate = true;
+      titleTimer = 0;
+    }
+  },
+  setWeather(mode) {
+    const map = { auto: 0, clear: 1, cloudy: 2, rain: 3, storm: 4, snow: 5 };
+    if (map[mode] !== undefined) {
+      envSystem.weatherModeIdx = map[mode];
+      titleTimer = 0;
+    }
+  },
+  setSeason(season) {
+    const map = { auto: 0, spring: 1, summer: 2, autumn: 3, winter: 4 };
+    if (map[season] !== undefined) {
+      envSystem.seasonModeIdx = map[season];
+      titleTimer = 0;
+    }
+  },
+  isModelLoaded() {
+    return Boolean(activeWorld?.modelState?.loaded);
+  },
+};
+
+if (new URLSearchParams(location.search).get('preview') === 'spring-sunset') {
+  window.__oneCubic.setSeason('spring');
+  window.__oneCubic.setWeather('clear');
+  window.__oneCubic.setTimePreset('sunset');
+}
+
 window.addEventListener('hashchange', () => {
   const h = window.location.hash.replace('#', '');
   if (worldBuilders[h] && h !== currentWorldId) loadWorld(h);
@@ -374,7 +430,7 @@ window.addEventListener('resize', () => {
   camera.right = (ORTHO_FRUSTUM * aspect) / 2;
   camera.top = ORTHO_FRUSTUM / 2;
   camera.bottom = -ORTHO_FRUSTUM / 2;
-  camera.updateProjectionMatrix();
+  lockFixedCamera(activeWorld.cameraPresets.hero);
 
   renderer.setSize(s.w, s.h, false);
   composer.setSize(s.w, s.h);
@@ -406,7 +462,8 @@ function animate() {
   sunLight.position.set(...env.sunPos);
   rimLight.color.setHex(env.rimCol);
   rimLight.intensity = env.rimI;
-  bloomPass.strength = env.bloom;
+  scene.environmentIntensity = THREE.MathUtils.lerp(0.50, 0.20, env.nightFactor);
+  bloomPass.strength = env.bloom * 0.65;
   bloomPass.threshold = env.bloomThr;
 
   if (sunLight.position.distanceToSquared(lastShadowSunPos) > 0.7) {
