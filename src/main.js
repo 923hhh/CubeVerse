@@ -12,7 +12,6 @@ import { buildCountrysideWorld } from './worlds/countrysideWorld.js';
 import { createPixelGradePass } from './engine/pixelPostPass.js';
 import { createSkyDome } from './engine/skyDome.js';
 import { RealTimeWeatherSystem } from './engine/realTimeWeather.js';
-import { createLandscape, landscapeNames } from './landscapes/index.js';
 import { RainSoundscape } from './audio/rainAudio.js';
 
 const canvas = document.getElementById('voxel-canvas');
@@ -279,12 +278,11 @@ const preview = new URLSearchParams(location.search);
 const envSystem = new RealTimeWeatherSystem();
 const audio = new RainSoundscape();
 
-const WORLD_ORDER = ['shrine', 'hillside', 'countryside', ...Object.keys(landscapeNames)];
+const WORLD_ORDER = ['shrine', 'hillside', 'countryside'];
 const WORLD_NAMES = {
   shrine: '湖上神社',
   hillside: '坂道小巷',
   countryside: '田园电车',
-  ...landscapeNames,
 };
 const WEATHER_NAMES = {
   clear: '晴',
@@ -308,7 +306,6 @@ const worldBuilders = {
 const worldCache = {};
 let currentWorldId = 'shrine';
 let activeWorld = null;
-let landscape;
 let transition;
 let sceneTime = 0;
 let titleTimer = 0;
@@ -336,26 +333,17 @@ function loadWorld(id) {
   transition?.remove();
   currentWorldId = id;
   sceneTime = 0;
-  const flat = Object.hasOwn(landscapeNames, id);
-  canvas.hidden = flat;
-  canvas.style.display = flat ? 'none' : 'block';
-  if (flat && !landscape) landscape = createLandscape();
-  if (landscape) landscape.canvas.style.display = flat ? 'block' : 'none';
-  if (flat) {
-    activeWorld = null;
-  } else {
-    view ??= createView();
-    const { scene, renderer } = view;
-    if (!worldCache[id]) {
-      worldCache[id] = worldBuilders[id]();
-      scene.add(worldCache[id].root);
-    }
-    activeWorld = worldCache[id];
-    activeWorld.root.visible = true;
-    lockFixedCamera(activeWorld.cameraPresets.hero);
-    renderer.shadowMap.needsUpdate = true;
-    lastShadowSunPos.set(999, 999, 999);
+  view ??= createView();
+  const { scene, renderer } = view;
+  if (!worldCache[id]) {
+    worldCache[id] = worldBuilders[id]();
+    scene.add(worldCache[id].root);
   }
+  activeWorld = worldCache[id];
+  activeWorld.root.visible = true;
+  lockFixedCamera(activeWorld.cameraPresets.hero);
+  renderer.shadowMap.needsUpdate = true;
+  lastShadowSunPos.set(999, 999, 999);
   titleTimer = 0;
 
   if (window.location.hash !== `#${id}`) {
@@ -367,13 +355,13 @@ const initialHash = window.location.hash.replace('#', '');
 loadWorld(WORLD_ORDER.includes(initialHash) ? initialHash : 'shrine');
 
 // Invisible Wallpaper Controls (Camera is 100% LOCKED — mouse cannot move/break framing!)
-// 1–8 / ← → : switch scenes
+// 1–3 / ← → : switch scenes
 // T : 切换时间 (实时同步 → 清晨 → 正午 → 夕阳 → 蓝调 → 深夜)
 // W : 切换天气 (实时天气 → 晴 → 阴 → 雨 → 雷雨 → 雪)
 // S : 切换季节彩蛋 (实时月份 → 春 → 夏 → 秋 → 冬)
 // M : 雨声开关
 window.addEventListener('keydown', (e) => {
-  if (e.key >= '1' && e.key <= '8') {
+  if (e.key >= '1' && e.key <= '3') {
     const targetId = WORLD_ORDER[Number(e.key) - 1];
     if (targetId && targetId !== currentWorldId) loadWorld(targetId);
   } else if (e.key === 'ArrowRight') {
@@ -472,13 +460,12 @@ let lastEnv;
 let lastWorld;
 function fadeFromPreviousFrame() {
   transition?.remove();
-  const source = activeWorld ? canvas : landscape.canvas;
   // WebGL discards its drawing buffer after presentation. Redraw once before changing the scene.
-  if (activeWorld) view.composer.render();
+  view.composer.render();
   const frame = document.createElement('canvas');
-  frame.width = source.width;
-  frame.height = source.height;
-  frame.getContext('2d').drawImage(source, 0, 0);
+  frame.width = canvas.width;
+  frame.height = canvas.height;
+  frame.getContext('2d').drawImage(canvas, 0, 0);
   frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated';
   document.body.appendChild(frame);
   transition = frame;
@@ -496,15 +483,13 @@ function animate(now = 0) {
   const elapsed = sceneTime;
   const env = envSystem.evaluate(dt);
   if (lastWorld === currentWorldId && (env.season !== lastEnv.season ||
-      env.weather !== lastEnv.weather || (!activeWorld && Math.abs(env.hour - lastEnv.hour) > 0.1))) {
+      env.weather !== lastEnv.weather)) {
     fadeFromPreviousFrame();
   }
   if (activeWorld && env.season !== lastEnv?.season) view.renderer.shadowMap.needsUpdate = true;
   lastEnv = env;
   lastWorld = currentWorldId;
-  const worldAudioState = activeWorld
-    ? renderWorld(elapsed, dt, env)
-    : landscape.render(currentWorldId, elapsed, env);
+  const worldAudioState = renderWorld(elapsed, dt, env);
 
   if (env.lightningTriggered) audio.triggerLightningThunder();
   audio.setRainFactor(env.rainIntensity);

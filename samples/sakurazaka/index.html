@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一立方 · 樱坂春风</title>
+<style>
+  body { margin:0; overflow:hidden; background:#101027; }
+  main { position:absolute; inset:0; margin:auto; width:max(100vw,177.77778vh); height:max(100vh,56.25vw); }
+  img,canvas { position:absolute; inset:0; width:100%; height:100%; }
+  canvas { image-rendering:pixelated; }
+</style>
+<main>
+  <img src="spring.png" alt="春日的石板坡道，两侧是盛开的樱花和木屋，远处是雪山">
+  <canvas width="640" height="360"></canvas>
+</main>
+<script>
+const ctx = document.querySelector('canvas').getContext('2d');
+const { sin, cos, round, floor, PI } = Math;
+const turn = 2*PI;
+let seed = 32;
+function random() {
+  seed = (Math.imul(seed,1664525)+1013904223) >>> 0;
+  return seed/4294967296;
+}
+function dot(x,y,w,h,c) {
+  ctx.fillStyle = c;
+  ctx.fillRect(round(x),round(y),w,h);
+}
+
+// Flower sprays at the ends of boughs. The stems stay anchored as the tips catch a gust.
+const tips = [
+  [24,95],[70,76],[95,25],[144,91],[184,131],[216,100],[243,79],[271,85],
+  [282,67],[292,44],[263,28],[247,4],[382,39],[391,16],[396,55],[428,76],
+  [461,111],[479,87],[496,119],[520,93],[564,79],[604,59],[623,32],
+  [237,198],[262,178],[289,162],[327,179],[347,148],[332,209],[361,133]
+].map(([x,y])=>{
+  const side=x<318?1:-1;
+  const buds=Array.from({length:23},()=>[random()*14-6,random()*9-3,random()]);
+  return {x,y,side,buds,phase:random()*turn};
+});
+const blossom=['#952454','#c93769','#ed638c','#fe9eb4','#ffcdcf','#fff6f0'];
+function bloom(t,wind) {
+  for(const {x,y,side,buds,phase} of tips) {
+    const drift=wind*1.6+0.87*sin(t*5+phase);
+    const tipX=x+side*4+drift, tipY=y+3+1.15*sin(3*t+x*0.014+phase);
+    for(let i=0;i<7;i++)dot(x+(tipX-x)*i/7,y+(tipY-y)*i/7,2,1,'#491835');
+    for(const [u,v,k] of buds) {
+      const dx=tipX+u+drift*v*0.21,dy=tipY+v+0.5*sin(t*6+k*3);
+      const c=Math.max(0,Math.min(4,floor(2.3+k*1.65-v*0.38-0.085*u)));
+      dot(dx,dy,2,2,blossom[c]);
+      if(k>0.32)dot(dx-1,dy,1,1,blossom[c+1]);
+    }
+  }
+}
+
+// Far birds pass through the gap in the branches once per loop.
+function swallows(t) {
+  for(let i=0;i<3;i++) {
+    const p=(t/turn-0.22-i*0.021)/0.30;
+    if(p<0 || p>1)continue;
+    const x=277+111*p, y=38+6*i-16*sin(PI*p)+2*sin(9*p+i);
+    ctx.globalAlpha=Math.min(1,p*9,(1-p)*9)*0.79;
+    const flap=round(sin(t*61+i)*1.25);
+    dot(x,y,1,1,'#243559');
+    for(const sign of [-1,1]){
+      dot(x+sign,y+Math.min(0,flap),1,1,'#273d61');
+      dot(x+2*sign,y+flap,1,1,'#31466a');
+    }
+  }
+  ctx.globalAlpha=1;
+}
+
+// Soft-edged pools of dappled light and small drifting leaf shadows on the paving.
+const light=Array.from({length:125},()=>{
+  const y=255+random()*104;
+  const k=(y-246)/114;
+  const x=311+(random()-0.55)*(64+158*k);
+  return {x,y,k,phase:random()*turn,w:round(2+random()*(4+k*5))};
+});
+function dapples(t,wind) {
+  for(const {x,y,k,phase,w} of light){
+    const shadow=x<312+(y-260)*0.46 && y<341-(x-224)*0.27;
+    const color=shadow?'#753e74':'#ffadb1';
+    const u=x+(2+4*k)*wind+sin(t*4+phase)*1.7;
+    const v=y+sin(t*3+x)*1.4;
+    ctx.globalAlpha=(shadow?0.13:0.115)*(0.63+0.37*cos(t*4+phase));
+    dot(u,v,w,1,color);
+    dot(u+2,v-1,Math.ceil(w*0.63),1,color);
+    if(k>0.45)dot(u-2,v+1,Math.ceil(w*0.5),1,color);
+  }
+  ctx.globalAlpha=1;
+}
+
+const petals=Array.from({length:103},(_,i)=>{
+  const depth=(i+0.5)/103;
+  const side=random()<0.5?1:-1;
+  const far=depth<0.34;
+  const x=far?316-side*(35+53*random()):320-side*(50+285*random());
+  return {x,side,depth,offset:random(),phase:turn*random(),
+    y:far?130+random()*63:random()*85-24,
+    end:far?248+random()*16:depth<0.79?262+random()*92:393,
+    cycles:depth<0.54?1:depth<0.91?2:3, spin:5+floor(random()*6)};
+});
+function petal(x,y,depth,angle,lit) {
+  const edge=cos(angle);
+  const c=lit?(edge>0?'#fff0ed':'#ffadc5'):(edge>0?'#fa92b7':'#d16694');
+  const w=round(1+depth*depth*3.5*Math.abs(edge));
+  dot(x-w/2,y,w,depth>0.68?2:1,c);
+  if(w>=3){
+    const u=sin(angle)>0?1:-1;
+    dot(x-w/2+u,y-1,w-1,1,lit?'#fff3e9':'#ffb4ca');
+    dot(x-w/2-u,y+1,w-1,1,lit?'#ff94b0':'#b5487a');
+    if(w===5)dot(x-1,y+1,2,1,c);
+  }
+}
+function fall(t,wind) {
+  for(const {x,y,depth,offset,side,phase,end,cycles,spin} of petals){
+    const p=(t/turn*cycles+offset)%1;
+    const angle=p*turn*spin+phase;
+    const sway=sin(angle*0.5)*9+sin(p*turn*2+phase)*13;
+    const scale=0.28+depth;
+    const u=x+scale*(sway+wind*29)+p*(side*68+42);
+    const v=y+(end-y)*p+scale*4*sin(angle);
+    if(u<0||u>645)continue;
+    const street=v>247 && Math.abs(u-315)<38+0.8*(v-247);
+    const landing=street && end<360;
+    const lit=v<110 || (u>246 && u<370 && v<251) || (street && u<320 && v<306);
+    ctx.globalAlpha=Math.min(1,p*13,(1-p)*(landing?31:8))*(0.58+depth*0.42);
+    if(landing && p>0.72){
+      const h=(1-p)*(end-y);
+      dot(u+h*0.48,end,round(1+depth*3),1,'#431c523f');
+    }
+    petal(u,landing?Math.min(v,end):v,depth,angle,lit);
+  }
+  ctx.globalAlpha=1;
+}
+// A brief gust lifts loose petals from the gutter and rolls them across the road.
+function sweep(t) {
+  for(let i=0;i<18;i++) {
+    const p=(t/turn-0.52-i*0.008)/0.26;
+    if(p<0 || p>1)continue;
+    const y=280+74*(i*0.618%1);
+    const x=267-(y-276)*0.77+p*(71+36*sin(7*i+0.4)+31*p);
+    const height=sin(p*PI)*(4+10*(1+sin(3*i)))*(0.6+0.4*sin(11*p+i));
+    ctx.globalAlpha=Math.min(1,p*9,(1-p)*7);
+    dot(x+height*0.42,y,3,1,'#461c474a');
+    petal(x,y-height,0.61+0.16*sin(i),p*25+i,y<328 && x<320);
+  }
+  ctx.globalAlpha=1;
+}
+function paint(seconds) {
+  const t=turn*((seconds%20)/20);
+  const wind=0.55*sin(2*t)+0.32*sin(3*t+1.5)+0.16*sin(5*t);
+  ctx.clearRect(0,0,640,360);
+  swallows(t);
+  bloom(t,wind);
+  dapples(t,wind);
+  sweep(t);
+  fall(t,wind);
+}
+let previous=-100, seconds=0;
+function frame(now) {
+  if(!document.hidden && now-previous>=32){
+    seconds+=Math.min(0.08,(now-previous)/1000);
+    previous=now;
+    paint(seconds);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</html>
