@@ -259,6 +259,33 @@ export function buildHillsideAlleyWorld() {
   cat.add(catTail);
   house.add(cat);
 
+  const steam = Array.from({ length: 7 }, () => {
+    const puff = new THREE.Mesh(UNIT_BOX, new THREE.MeshBasicMaterial({
+      color: 0xffefcd, transparent: true, depthWrite: false,
+    }));
+    house.add(puff);
+    return puff;
+  });
+  addBox(house, 0.58, 0.6, 0.45, matWarmWood, -1.29, 0.5, 3.13);
+  addBox(house, 0.42, 0.12, 0.35, matTrim, -1.29, 0.86, 3.13);
+  const silhouette = new THREE.Group();
+  const shade = new THREE.MeshBasicMaterial({ color: 0x603834, transparent: true, opacity: 0.51, depthWrite: false });
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 10, 8), shade);
+  head.position.y = 0.68;
+  silhouette.add(head);
+  addBox(silhouette, 0.34, 0.56, 0.03, shade, 0, 0.29, 0, false, false);
+  silhouette.position.z = 2.2;
+  house.add(silhouette);
+  const laundry = new THREE.Group();
+  house.add(laundry);
+  addBox(house, 2.1, 0.035, 0.05, matTrim, 0.4, 3.79, 2.48);
+  for (const [i, tint] of [0xf3e8d9, 0x6a96ad, 0xf2d3ad].entries()) {
+    const cloth = new THREE.Group();
+    cloth.position.set(-0.19 + 0.56 * i, 3.79, 2.48);
+    addBox(cloth, 0.44, 0.65, 0.04, new THREE.MeshStandardMaterial({ color: tint }), 0, -0.32, 0, false);
+    laundry.add(cloth);
+  }
+
   // Potted Hydrangea / Greenery Planters beside awning & door (clear of convex mirror pole!)
   const matPot = new THREE.MeshStandardMaterial({ color: 0x874d3a, roughness: 0.85 });
   const matLeafPot = new THREE.MeshStandardMaterial({ color: 0x3b6340, roughness: 0.85 });
@@ -809,6 +836,20 @@ export function buildHillsideAlleyWorld() {
       vmFrontMat.emissiveIntensity = 0.12 + nf * 0.33;
       matSignFace.emissiveIntensity = 0.08 + nf * 0.46;
 
+      const steamTime = time * 0.41;
+      steam.forEach((puff, i) => {
+        const u = (steamTime + i / steam.length) % 1;
+        puff.position.set(-1.29 + u * 0.31 + Math.sin(6 * u + time) * 0.065, 0.86 + u * 1.36, 3.2);
+        puff.scale.setScalar(0.06 + u * 0.11);
+        puff.material.opacity = Math.sin(Math.PI * u) * (env.season === 'winter' ? 0.33 : 0.19);
+      });
+      const walk = (time + 2) % 48;
+      silhouette.visible = walk < 4 && nf > 0.33;
+      silhouette.position.x = -3.24 + walk * 0.36;
+      silhouette.position.y = 3.38 + 0.018 * Math.cos(walk * 8);
+      laundry.visible = nf < 0.55 && env.rainIntensity < 0.08 && env.snowIntensity < 0.08;
+      laundry.children.forEach((cloth, i) => { cloth.rotation.x = -0.11 + Math.sin(time * 1.4 + i) * 0.1; });
+
       // Gentle evening breeze sway on the shopfront indigo noren curtain
       norenPivot.rotation.x = Math.sin(time * 1.65) * 0.065 + Math.sin(time * 3.1) * 0.02;
 
@@ -852,7 +893,9 @@ export function buildHillsideAlleyWorld() {
 
       // Sitting wall tuxedo cat gently watching the alley & swaying tail
       wallCatHead.rotation.y = Math.sin(time * 0.65) * 0.35;
-      wallCatHead.rotation.x = 0.12 + Math.sin(time * 0.4) * 0.06;
+      const stretch = Math.max(0, Math.sin(time * 0.22)) ** 32;
+      wallCatHead.rotation.x = 0.12 + Math.sin(time * 0.4) * 0.06 + stretch * 0.62;
+      wallCat.scale.y = 1.35 + stretch * 0.25;
       wallCatTail.rotation.z = Math.sin(time * 2.2) * 0.24;
 
       // Utility pole bird glancing around & occasional tiny hop

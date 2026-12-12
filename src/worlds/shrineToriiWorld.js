@@ -45,7 +45,7 @@ export function buildShrineToriiWorld() {
   const matStone = new THREE.MeshStandardMaterial({ map: makeStoneWallTexture(4, 2), roughness: 0.9 });
   const matMossStone = new THREE.MeshStandardMaterial({ map: makeStoneWallTexture(2, 2), color: 0x85948b, roughness: 0.92 });
   const matFlagstone = new THREE.MeshStandardMaterial({ map: makeFlagstoneTexture(2, 4), roughness: 0.65 });
-  const matRoof = new THREE.MeshStandardMaterial({ map: makeRoofTileTexture(3, 2), roughness: 0.72 });
+  const matRoof = new THREE.MeshStandardMaterial({ map: makeRoofTileTexture(2, 2), roughness: 0.72 });
   const matWoodDark = new THREE.MeshStandardMaterial({ map: makeWoodSidingTexture(3, 2), roughness: 0.85 });
   const matPlaster = new THREE.MeshStandardMaterial({ map: makePlasterTexture('#e3dcd0', 2, 2), roughness: 0.86 });
   const matTrim = new THREE.MeshStandardMaterial({ color: 0x261f1d, roughness: 0.86 });
@@ -511,6 +511,12 @@ export function buildShrineToriiWorld() {
   const matHeronBeak = new THREE.MeshStandardMaterial({ color: 0xe3a83b, roughness: 0.52 });
   addBox(heron, 0.032, 0.44, 0.032, matHeronLeg, -0.055, 0.22, 0, false, false);
   addBox(heron, 0.032, 0.44, 0.032, matHeronLeg, 0.055, 0.22, 0, false, false);
+  const wake = new THREE.Mesh(new THREE.RingGeometry(0.94, 1, 36),
+    new THREE.MeshBasicMaterial({ color: 0xbdedff, transparent: true, depthWrite: false }));
+  wake.rotation.x = -Math.PI / 2;
+  wake.position.set(2.35, 0.035, 6.91);
+  wake.renderOrder = 2;
+  root.add(wake);
   const heronBody = new THREE.Group();
   heronBody.position.set(0, 0.46, 0);
   addBox(heronBody, 0.17, 0.15, 0.34, matHeronWhite, 0, 0, 0, true, false);
@@ -747,7 +753,7 @@ export function buildShrineToriiWorld() {
       matLanternWin.emissiveIntensity = 0.26 + nf * 0.68;
       matShrineShoji.emissiveIntensity = 0.21 + nf * 0.45;
       waterLanternMat.emissiveIntensity = 0.35 + nf * 0.95;
-      horizon.update(env.sky);
+      horizon.update(env, time);
 
       waterStream.scale.x = 0.88 + Math.sin(time * 12) * 0.14;
       waterStream.scale.z = 0.88 + Math.cos(time * 10) * 0.14;
@@ -794,6 +800,10 @@ export function buildShrineToriiWorld() {
       // White Heron gentle water-pecking cycle
       const peckCycle = (time * 0.16) % 1.0;
       const peckDip = peckCycle > 0.72 && peckCycle < 0.88 ? Math.sin(((peckCycle - 0.72) / 0.16) * Math.PI) : 0;
+      const ring = ((peckCycle + 0.20) % 1) * 3.6;
+      wake.visible = ring < 1;
+      wake.scale.setScalar(0.09 + ring * 0.74);
+      wake.material.opacity = Math.max(0, 1 - ring) * 0.6;
       heronBody.rotation.x = peckDip * 0.55;
       heronNeck.rotation.x = peckDip * 0.65 + Math.sin(time * 1.1) * 0.05;
       heronNeck.rotation.y = Math.sin(time * 0.55) * 0.22;

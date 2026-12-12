@@ -117,8 +117,7 @@ export class RealTimeWeatherSystem {
     this.lightningFlash = 0;
     this.nextLightning = 6.0 + Math.random() * 8.0;
 
-    this._fetchLiveWeather();
-    setInterval(() => this._fetchLiveWeather(), 15 * 60 * 1000);
+    this.nextWeatherCheck = 0;
   }
 
   _fetchLiveWeather() {
@@ -197,6 +196,10 @@ export class RealTimeWeatherSystem {
       this.displayHour = (this.displayHour + diff * Math.min(1, dt * 5.2) + 24) % 24;
     }
     const h = this.displayHour;
+    if (this.weatherModeIdx === 0 && Date.now() >= this.nextWeatherCheck) {
+      this.nextWeatherCheck = Date.now() + 15 * 60 * 1000;
+      this._fetchLiveWeather();
+    }
     const weather = this.getActiveWeather();
     const season = this.getActiveSeason();
 

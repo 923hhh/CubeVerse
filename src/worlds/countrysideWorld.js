@@ -7,7 +7,8 @@ import {
   makeAwningTexture,
   makeStationSignTexture,
 } from '../engine/pixelTextures.js';
-import { VoxelBatch } from '../engine/voxelFlora.js';
+import { VoxelBatch, SEASON_PALETTES } from '../engine/voxelFlora.js';
+import { paintTree } from '../engine/paintTree.js';
 import { createWetRoadReflector } from '../engine/wetReflector.js';
 
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
@@ -117,6 +118,7 @@ export function buildCountrysideWorld() {
     const dike = -28 + Math.round((x + 28) / 8.5) * 8.5;
     if (Math.abs(x - roadX) < 1.55 || Math.abs(x - dike) < 0.48) continue;
     for (let z = 1.75; z <= 18; z += 0.68) {
+      if (z < 2.3 && x > -5.3 && x < 2.5) continue;
       if (Math.abs(z - Math.round(z / 5.4) * 5.4) < 0.45) continue;
       riceCoords.push([x, z, heronSpots.some(([hx, hz]) => Math.hypot(x - hx, z - hz) < 0.73)]);
     }
@@ -183,19 +185,54 @@ export function buildCountrysideWorld() {
     rice.computeBoundingSphere();
   }
 
-  // Hero Uniform-Voxel Trees framing the Kominka, station & hillside (transform vividly across all 4 seasons!)
+  // Painted trees frame the station, with seasonal voxel grass along the dikes.
   const vb = new VoxelBatch(S);
-  vb.addVoxelTree(-36, 2, -16, 'pine', 1.15, 14);
-  vb.addVoxelTree(-28, 2, -22, 'summer', 1.12, 13);
-  vb.addVoxelTree(-22, 2, -11, 'ginkgo', 0.92, 15);
-  vb.addVoxelTree(-26, 2, -14, 'summer', 1.05, 11);
-  vb.addVoxelTree(-21, 2, -19, 'summer', 1.12, 1);
-  vb.addVoxelTree(-10, 2, -24, 'pine', 1.22, 2);
-  vb.addVoxelTree(2, 2, -28, 'pine', 1.18, 16);
-  vb.addVoxelTree(12, 2, -33, 'summer', 1.1, 3);
-  vb.addVoxelTree(24, 2, -16, 'summer', 1.12, 4);
-  vb.addVoxelTree(29, 2, -12, 'ginkgo', 0.96, 5);
-  vb.addVoxelTree(38, 2, -22, 'summer', 1.1, 12);
+  const paintedTrees = [];
+  const plane = new THREE.PlaneGeometry(14.5 * S, 16.5 * S).translate(0, 8.25 * S, 0);
+  function addTree(cx, cy, cz, style, scale, seed) {
+    const alt = style === 'ginkgo' || (style === 'summer' && seed % 2 === 0);
+    const role = style === 'pine' ? 'pine' : alt ? 'canopy_alt' : 'canopy';
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 144;
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.magFilter = map.minFilter = THREE.NearestFilter;
+    map.generateMipmaps = false;
+    const tree = new THREE.Mesh(plane, new THREE.MeshLambertMaterial({
+      map, alphaTest: 0.45, side: THREE.DoubleSide, emissiveMap: map, emissive: 0x656565,
+    }));
+    tree.position.set(cx * S, (cy - 0.53) * S, cz * S);
+    tree.scale.setScalar(scale);
+    tree.rotation.y = 0.42;
+    tree.castShadow = true;
+    root.add(tree);
+    paintedTrees.push({ role, seed, map, ctx: canvas.getContext('2d') });
+  }
+  let treeSeason;
+  function updateTrees(season) {
+    if (treeSeason === season) return;
+    treeSeason = season;
+    for (const { role, seed, map, ctx } of paintedTrees) {
+      const p = SEASON_PALETTES[season][role];
+      const colors = [p.deep, p.low, p.mid, p.top].map(hex => '#' + color.setHex(hex).getHexString());
+      colors.push('#' + color.setHex(p.top).lerp(new THREE.Color(0xfff3c5), 0.43).getHexString());
+      ctx.clearRect(0, 0, 128, 144);
+      paintTree(ctx, role === 'pine', seed, colors);
+      map.needsUpdate = true;
+    }
+  }
+  addTree(-36, 2, -16, 'pine', 1.15, 14);
+  addTree(-28, 2, -22, 'summer', 1.12, 13);
+  addTree(-22, 2, -11, 'ginkgo', 0.92, 15);
+  addTree(-26, 2, -14, 'summer', 1.05, 11);
+  addTree(-21, 2, -19, 'summer', 1.12, 1);
+  addTree(-10, 2, -24, 'pine', 1.22, 2);
+  addTree(2, 2, -28, 'pine', 1.18, 16);
+  addTree(12, 2, -33, 'summer', 1.1, 3);
+  addTree(24, 2, -16, 'summer', 1.12, 4);
+  addTree(29, 2, -12, 'ginkgo', 0.96, 5);
+  addTree(38, 2, -22, 'summer', 1.1, 12);
   // Small clumps of grass and low hedges, tinted by the current season.
   for (let i = 0; i < 155; i++) {
     const x = (i * 37) % 105 - 56;
@@ -204,7 +241,7 @@ export function buildCountrysideWorld() {
     vb.box(x, 2, z, x + i % 4, 2, z, 0x648746, 0.02, 'ground', i % 3 ? 'top' : 'low');
   }
   for (let i = 0; i < 11; i++) {
-    vb.addVoxelTree(-52 + i * 8, 2, -47 - (i % 3) * 3, i % 3 ? 'pine' : 'summer', 0.72 + (i % 4) * 0.08, i + 25);
+    addTree(-52 + i * 8, 2, -47 - (i % 3) * 3, i % 3 ? 'pine' : 'summer', 0.72 + (i % 4) * 0.08, i + 25);
   }
   const floraMesh = vb.buildMesh({ roughness: 0.88, metalness: 0.02 });
   root.add(floraMesh);
@@ -565,6 +602,15 @@ export function buildCountrysideWorld() {
   // ==========================================================================
   // 4. SLOW, CALM 2-CAR ENODEN LOCAL TRAIN (Glides seamlessly into horizon mist!)
   // ==========================================================================
+  // A short waterside platform connects the first car to the level crossing.
+  addBox(root, 5.35, 0.28, 1.15, matGravel, -2.4, 0.61, 1.44);
+  addBox(root, 5.35, 0.03, 0.08, matYellow, -2.4, 0.76, 0.99);
+  for (let i = 0; i < 4; i++) {
+    addBox(root, 0.55, 0.25, 1.12, matGravel, 0.55 + i * 0.55, 0.54 - i * 0.085, 1.44);
+  }
+  for (const x of [-4.8, -2.4, 0]) addBox(root, 0.18, 0.65, 0.95, matTrim, x, 0.25, 1.44);
+
+  const doors = [];
   const train = new THREE.Group();
   const matTrainGreen = new THREE.MeshStandardMaterial({ color: 0x2b6147, roughness: 0.48 });
   const matTrainCream = new THREE.MeshStandardMaterial({ color: 0xede4ce, roughness: 0.5 });
@@ -603,9 +649,14 @@ export function buildCountrysideWorld() {
     // Recessed door panels, window frames and running gear on the platform side.
     for (const x of [-1.74, 1.74]) {
       addBox(car, 0.73, 1.18, 0.05, matBlack, x, 0.93, 0.70, false, false);
+      if (isFront) addBox(car, 0.62, 0.99, 0.01, matTrainWin, x, 0.93, 0.73, false, false);
       for (const dx of [-0.16, 0.16]) {
-        addBox(car, 0.28, 1.12, 0.05, matTrainGreen, x + dx, 0.93, 0.73, false, false);
-        addBox(car, 0.22, 0.45, 0.05, matTrainWin, x + dx, 1.22, 0.76, false, false);
+        const door = new THREE.Group();
+        door.position.set(x + dx, 0, 0.75);
+        car.add(door);
+        addBox(door, 0.29, 1.12, 0.05, matTrainGreen, 0, 0.93, 0, false, false);
+        addBox(door, 0.22, 0.45, 0.05, matTrainWin, 0, 1.22, 0.03, false, false);
+        if (isFront) doors.push({ door, x, dx });
       }
       addBox(car, 0.86, 0.24, 1.3, matBlack, x, 0.15, 0, false, false);
     }
@@ -658,6 +709,7 @@ export function buildCountrysideWorld() {
       const litMul = 0.2 + nf * 1.05;
       const season = env.season || 'summer';
       growRice(season);
+      updateTrees(season);
       breeze.value = time * 1.35;
       paddyWater.material.uniforms.uTime.value = time;
       paddyWater.material.uniforms.uRainRipple.value = Math.max(0.14, env.rainIntensity);
@@ -671,12 +723,19 @@ export function buildCountrysideWorld() {
 
       matWarmWin.emissiveIntensity = 0.08 + nf * 0.54;
 
-      // Graceful 18-second valley crossing cycle so the Enoden train is prominently visible in the focused frame!
-      const phase = ((time + 8.1) % 18.0) / 18.0;
-      const tx = THREE.MathUtils.lerp(-24, 24, phase);
+      // Constant-speed approach, four seconds of braking, dwell, then acceleration.
+      const phase = (time + 5) % 32;
+      const tx = phase < 5 ? -33 + phase * 4
+        : phase < 9 ? -5 - 0.5 * (9 - phase) ** 2
+        : phase < 15 ? -5
+        : phase < 19 ? -5 + 0.5 * (phase - 15) ** 2
+        : 3 + (phase - 19) * 4;
+      const speed = Math.min(1, Math.max(0, 9 - phase, phase - 15) / 4);
+      const opening = THREE.MathUtils.smoothstep(phase, 9.5, 10.4) - THREE.MathUtils.smoothstep(phase, 13.5, 14.4);
+      for (const { door, x, dx } of doors) door.position.x = x + dx * (1 + 2 * opening);
       train.position.x = tx;
 
-      const warningActive = Math.abs(tx - roadX) < 10.5;
+      const warningActive = phase >= 13.5 && tx < roadX + 6.8;
       const targetAngle = warningActive ? 0 : 1.32;
       for (const arm of crossingArms) {
         arm.pivot.rotation.z += (arm.armDir * targetAngle - arm.pivot.rotation.z) * Math.min(1, dt * 3.8);
@@ -746,7 +805,7 @@ export function buildCountrysideWorld() {
       // Friendly Shiba Inu watches the passing Enoden train & wags tail faster when train is near!
       const trainNear = Math.abs(tx - 0.05) < 11.0;
       const lookAngle = trainNear
-        ? THREE.MathUtils.clamp(Math.atan2(tx - 0.05, 2.85) - 0.22, -0.75, 0.75)
+        ? THREE.MathUtils.clamp(Math.atan2(tx - shiba.position.x, 2.85) - 0.22, -0.75, 0.75)
         : Math.sin(time * 0.5) * 0.22;
       shibaHead.rotation.y += (lookAngle - shibaHead.rotation.y) * Math.min(1, dt * 4.5);
       shibaHead.rotation.z = trainNear ? 0.08 : 0;
@@ -814,7 +873,7 @@ export function buildCountrysideWorld() {
       }
 
       // Report live train proximity & crossing warning state for synced soundscape!
-      const trainPresence = Math.max(0, 1 - Math.abs(tx - 0.5) / 14.0);
+      const trainPresence = Math.max(0, 1 - Math.abs(tx - 0.5) / 14.0) * speed;
       return { trainPresence, crossingActive: warningActive };
     },
   };

@@ -13,7 +13,7 @@ function hash3(x, y, z) {
  * applies subtle per-voxel top-lit / bottom-shaded tinting, and bakes everything
  * into ONE single InstancedMesh draw call!
  */
-const SEASON_PALETTES = {
+export const SEASON_PALETTES = {
   spring: {
     canopy: { top: 0xffe8f2, mid: 0xffb3cf, low: 0xe37da5, deep: 0xb5537c },
     canopy_alt: { top: 0xfff0f6, mid: 0xffc4db, low: 0xeb8fb3, deep: 0xbf6389 },

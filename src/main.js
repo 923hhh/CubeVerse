@@ -12,6 +12,7 @@ import { buildCountrysideWorld } from './worlds/countrysideWorld.js';
 import { createPixelGradePass } from './engine/pixelPostPass.js';
 import { createSkyDome } from './engine/skyDome.js';
 import { RealTimeWeatherSystem } from './engine/realTimeWeather.js';
+import { createLandscape, landscapeNames } from './landscapes/index.js';
 import { RainSoundscape } from './audio/rainAudio.js';
 
 const canvas = document.getElementById('voxel-canvas');
@@ -25,90 +26,100 @@ function getRenderSize() {
   };
 }
 
-const initSize = getRenderSize();
-
-// 1. Renderer (Crisp un-blurred pixel raster + high-res 2048 PBR lighting & shadows underneath!)
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: false,
-  powerPreference: 'high-performance',
-  stencil: false,
-});
-renderer.setPixelRatio(1);
-renderer.setSize(initSize.w, initSize.h, false);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.shadowMap.autoUpdate = false;
-renderer.shadowMap.needsUpdate = true;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.98;
-
-// 2. Scene, Studio Miniature IBL Environment & Gradient Sky Dome
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0f1729);
-scene.fog = new THREE.FogExp2(0x0f1729, 0.0085);
-const pmremGenerator = new THREE.PMREMGenerator(renderer);
-const studioEnvRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
-scene.environment = studioEnvRT.texture;
-scene.environmentIntensity = 0.36;
-pmremGenerator.dispose();
-const skyDome = createSkyDome();
-scene.add(skyDome.mesh);
-
-// 3. FIXED, UNMOVABLE Isometric Wallpaper Camera (Zero OrbitControls — Pure Locked Wallpaper Frame!)
 const ORTHO_FRUSTUM = 12.6;
-let aspect = window.innerWidth / window.innerHeight;
+let aspect;
+let view;
+function createView() {
+  const initSize = getRenderSize();
 
-const camera = new THREE.OrthographicCamera(
-  (-ORTHO_FRUSTUM * aspect) / 2,
-  (ORTHO_FRUSTUM * aspect) / 2,
-  ORTHO_FRUSTUM / 2,
-  -ORTHO_FRUSTUM / 2,
-  0.1,
-  160
-);
+  // 1. Renderer (Crisp un-blurred pixel raster + high-res 2048 PBR lighting & shadows underneath!)
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false,
+    powerPreference: 'high-performance',
+    stencil: false,
+  });
+  renderer.setPixelRatio(1);
+  renderer.setSize(initSize.w, initSize.h, false);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.98;
 
-// 4. Crisp Pixel-Raster HDR Post-Processing Composer (zero MSAA blur, soft HD-2D lantern bloom!)
-const composerRT = new THREE.WebGLRenderTarget(initSize.w, initSize.h, {
-  type: THREE.HalfFloatType,
-  minFilter: THREE.NearestFilter,
-  magFilter: THREE.NearestFilter,
-  samples: 0,
-});
-const composer = new EffectComposer(renderer, composerRT);
-composer.addPass(new RenderPass(scene, camera));
+  // 2. Scene, Studio Miniature IBL Environment & Gradient Sky Dome
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x0f1729);
+  scene.fog = new THREE.FogExp2(0x0f1729, 0.0085);
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  const studioEnvRT = pmremGenerator.fromScene(new RoomEnvironment(), 0.04);
+  scene.environment = studioEnvRT.texture;
+  scene.environmentIntensity = 0.36;
+  pmremGenerator.dispose();
+  const skyDome = createSkyDome();
+  scene.add(skyDome.mesh);
 
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(initSize.w, initSize.h), 0.16, 0.32, 0.88);
-composer.addPass(bloomPass);
-composer.addPass(new OutputPass());
-composer.addPass(createPixelGradePass());
-composer.setSize(initSize.w, initSize.h);
+  // 3. FIXED, UNMOVABLE Isometric Wallpaper Camera (Zero OrbitControls — Pure Locked Wallpaper Frame!)
+  aspect = window.innerWidth / window.innerHeight;
 
-// 5. Global Lights (driven smoothly by RealTimeWeatherSystem)
-const ambientLight = new THREE.AmbientLight(0x354975, 0.72);
-scene.add(ambientLight);
+  const camera = new THREE.OrthographicCamera(
+    (-ORTHO_FRUSTUM * aspect) / 2,
+    (ORTHO_FRUSTUM * aspect) / 2,
+    ORTHO_FRUSTUM / 2,
+    -ORTHO_FRUSTUM / 2,
+    0.1,
+    160
+  );
 
-const hemiLight = new THREE.HemisphereLight(0x5273b5, 0x141824, 0.65);
-scene.add(hemiLight);
+  // 4. Crisp Pixel-Raster HDR Post-Processing Composer (zero MSAA blur, soft HD-2D lantern bloom!)
+  const composerRT = new THREE.WebGLRenderTarget(initSize.w, initSize.h, {
+    type: THREE.HalfFloatType,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    samples: 0,
+  });
+  const composer = new EffectComposer(renderer, composerRT);
+  composer.addPass(new RenderPass(scene, camera));
 
-const sunLight = new THREE.DirectionalLight(0x7da8eb, 1.0);
-sunLight.position.set(16, 22, 14);
-sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.left = -16;
-sunLight.shadow.camera.right = 16;
-sunLight.shadow.camera.top = 16;
-sunLight.shadow.camera.bottom = -16;
-sunLight.shadow.camera.near = 2;
-sunLight.shadow.camera.far = 64;
-sunLight.shadow.bias = -0.00035;
-sunLight.shadow.normalBias = 0.018;
-sunLight.shadow.radius = 2.0;
-scene.add(sunLight);
+  const bloomPass = new UnrealBloomPass(new THREE.Vector2(initSize.w, initSize.h), 0.16, 0.32, 0.88);
+  composer.addPass(bloomPass);
+  composer.addPass(new OutputPass());
+  composer.addPass(createPixelGradePass());
+  composer.setSize(initSize.w, initSize.h);
 
-const rimLight = new THREE.DirectionalLight(0x4f78cf, 0.5);
-rimLight.position.set(-16, 12, -16);
-scene.add(rimLight);
+  // 5. Global Lights (driven smoothly by RealTimeWeatherSystem)
+  const ambientLight = new THREE.AmbientLight(0x354975, 0.72);
+  scene.add(ambientLight);
+
+  const hemiLight = new THREE.HemisphereLight(0x5273b5, 0x141824, 0.65);
+  scene.add(hemiLight);
+
+  const sunLight = new THREE.DirectionalLight(0x7da8eb, 1.0);
+  sunLight.position.set(16, 22, 14);
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  sunLight.shadow.camera.left = -16;
+  sunLight.shadow.camera.right = 16;
+  sunLight.shadow.camera.top = 16;
+  sunLight.shadow.camera.bottom = -16;
+  sunLight.shadow.camera.near = 2;
+  sunLight.shadow.camera.far = 64;
+  sunLight.shadow.bias = -0.00035;
+  sunLight.shadow.normalBias = 0.018;
+  sunLight.shadow.radius = 2.0;
+  scene.add(sunLight);
+
+  const rimLight = new THREE.DirectionalLight(0x4f78cf, 0.5);
+  rimLight.position.set(-16, 12, -16);
+  scene.add(rimLight);
+
+  const rainSystem = createRainSystem();
+  const snowSystem = createSnowSystem();
+  scene.add(rainSystem.mesh);
+  scene.add(snowSystem.mesh);
+  return { renderer, scene, camera, composer, bloomPass, skyDome, ambientLight, hemiLight, sunLight, rimLight, rainSystem, snowSystem };
+}
 
 // 6. Global Full-Frustum 3D Weather Particle Systems (100% Edge-to-Edge Coverage on ALL 3 Scenes + True 3D Depth!)
 const _camRight = new THREE.Vector3();
@@ -263,20 +274,17 @@ function createSnowSystem() {
   };
 }
 
-const rainSystem = createRainSystem();
-const snowSystem = createSnowSystem();
-scene.add(rainSystem.mesh);
-scene.add(snowSystem.mesh);
-
 // 7. Fixed-Frame Wallpaper Worlds (Lazy-Built on Demand!)
+const preview = new URLSearchParams(location.search);
 const envSystem = new RealTimeWeatherSystem();
 const audio = new RainSoundscape();
 
-const WORLD_ORDER = ['shrine', 'hillside', 'countryside'];
+const WORLD_ORDER = ['shrine', 'hillside', 'countryside', ...Object.keys(landscapeNames)];
 const WORLD_NAMES = {
-  shrine: '鸟居神社',
+  shrine: '湖上神社',
   hillside: '坂道小巷',
   countryside: '田园电车',
+  ...landscapeNames,
 };
 const WEATHER_NAMES = {
   clear: '晴',
@@ -300,6 +308,9 @@ const worldBuilders = {
 const worldCache = {};
 let currentWorldId = 'shrine';
 let activeWorld = null;
+let landscape;
+let transition;
+let sceneTime = 0;
 let titleTimer = 0;
 const lastShadowSunPos = new THREE.Vector3(999, 999, 999);
 
@@ -312,6 +323,7 @@ function updateDocumentTitle(env) {
 }
 
 function lockFixedCamera(preset) {
+  const { camera } = view;
   camera.position.set(...preset.pos);
   camera.lookAt(...preset.target);
   camera.zoom = preset.zoom * Math.min(1, aspect / 1.6);
@@ -319,20 +331,31 @@ function lockFixedCamera(preset) {
 }
 
 function loadWorld(id) {
-  if (!worldBuilders[id]) return;
+  if (!WORLD_ORDER.includes(id)) return;
   if (activeWorld) activeWorld.root.visible = false;
-
-  if (!worldCache[id]) {
-    worldCache[id] = worldBuilders[id]();
-    scene.add(worldCache[id].root);
-  }
+  transition?.remove();
   currentWorldId = id;
-  activeWorld = worldCache[id];
-  activeWorld.root.visible = true;
-
-  lockFixedCamera(activeWorld.cameraPresets.hero);
-  renderer.shadowMap.needsUpdate = true;
-  lastShadowSunPos.set(999, 999, 999);
+  sceneTime = 0;
+  const flat = Object.hasOwn(landscapeNames, id);
+  canvas.hidden = flat;
+  canvas.style.display = flat ? 'none' : 'block';
+  if (flat && !landscape) landscape = createLandscape();
+  if (landscape) landscape.canvas.style.display = flat ? 'block' : 'none';
+  if (flat) {
+    activeWorld = null;
+  } else {
+    view ??= createView();
+    const { scene, renderer } = view;
+    if (!worldCache[id]) {
+      worldCache[id] = worldBuilders[id]();
+      scene.add(worldCache[id].root);
+    }
+    activeWorld = worldCache[id];
+    activeWorld.root.visible = true;
+    lockFixedCamera(activeWorld.cameraPresets.hero);
+    renderer.shadowMap.needsUpdate = true;
+    lastShadowSunPos.set(999, 999, 999);
+  }
   titleTimer = 0;
 
   if (window.location.hash !== `#${id}`) {
@@ -341,16 +364,16 @@ function loadWorld(id) {
 }
 
 const initialHash = window.location.hash.replace('#', '');
-loadWorld(worldBuilders[initialHash] ? initialHash : 'shrine');
+loadWorld(WORLD_ORDER.includes(initialHash) ? initialHash : 'shrine');
 
 // Invisible Wallpaper Controls (Camera is 100% LOCKED — mouse cannot move/break framing!)
-// 1-3 / ← → : 切换 3 个固定视角壁纸场景 (1鸟居神社 2坂道小巷 3田园电车)
+// 1–8 / ← → : switch scenes
 // T : 切换时间 (实时同步 → 清晨 → 正午 → 夕阳 → 蓝调 → 深夜)
 // W : 切换天气 (实时天气 → 晴 → 阴 → 雨 → 雷雨 → 雪)
 // S : 切换季节彩蛋 (实时月份 → 春 → 夏 → 秋 → 冬)
 // M : 雨声开关
 window.addEventListener('keydown', (e) => {
-  if (e.key >= '1' && e.key <= '3') {
+  if (e.key >= '1' && e.key <= '8') {
     const targetId = WORLD_ORDER[Number(e.key) - 1];
     if (targetId && targetId !== currentWorldId) loadWorld(targetId);
   } else if (e.key === 'ArrowRight') {
@@ -375,7 +398,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('one-cubic:shadow-dirty', () => {
-  renderer.shadowMap.needsUpdate = true;
+  if (view) view.renderer.shadowMap.needsUpdate = true;
   lastShadowSunPos.set(999, 999, 999);
 });
 
@@ -384,24 +407,24 @@ window.__oneCubic = {
   loadWorld,
   setTimePreset(id) {
     const map = { auto: 0, dawn: 1, noon: 2, sunset: 3, bluehour: 4, night: 5 };
-    if (map[id] !== undefined) {
+    if (Object.hasOwn(map, id)) {
       envSystem.timePresetIdx = map[id];
       envSystem.displayHour = envSystem.getActiveHour();
       lastShadowSunPos.set(999, 999, 999);
-      renderer.shadowMap.needsUpdate = true;
+      if (view) view.renderer.shadowMap.needsUpdate = true;
       titleTimer = 0;
     }
   },
   setWeather(mode) {
     const map = { auto: 0, clear: 1, cloudy: 2, rain: 3, storm: 4, snow: 5 };
-    if (map[mode] !== undefined) {
+    if (Object.hasOwn(map, mode)) {
       envSystem.weatherModeIdx = map[mode];
       titleTimer = 0;
     }
   },
   setSeason(season) {
     const map = { auto: 0, spring: 1, summer: 2, autumn: 3, winter: 4 };
-    if (map[season] !== undefined) {
+    if (Object.hasOwn(map, season)) {
       envSystem.seasonModeIdx = map[season];
       titleTimer = 0;
     }
@@ -411,18 +434,24 @@ window.__oneCubic = {
   },
 };
 
-if (new URLSearchParams(location.search).get('preview') === 'spring-sunset') {
+if (preview.get('preview') === 'spring-sunset') {
   window.__oneCubic.setSeason('spring');
   window.__oneCubic.setWeather('clear');
   window.__oneCubic.setTimePreset('sunset');
+} else {
+  window.__oneCubic.setSeason(preview.get('season'));
+  window.__oneCubic.setWeather(preview.get('weather'));
+  window.__oneCubic.setTimePreset(preview.get('time'));
 }
 
 window.addEventListener('hashchange', () => {
   const h = window.location.hash.replace('#', '');
-  if (worldBuilders[h] && h !== currentWorldId) loadWorld(h);
+  if (WORLD_ORDER.includes(h) && h !== currentWorldId) loadWorld(h);
 });
 
 window.addEventListener('resize', () => {
+  if (!view) return;
+  const { camera, renderer, composer, bloomPass } = view;
   const s = getRenderSize();
   aspect = window.innerWidth / window.innerHeight;
 
@@ -430,7 +459,7 @@ window.addEventListener('resize', () => {
   camera.right = (ORTHO_FRUSTUM * aspect) / 2;
   camera.top = ORTHO_FRUSTUM / 2;
   camera.bottom = -ORTHO_FRUSTUM / 2;
-  lockFixedCamera(activeWorld.cameraPresets.hero);
+  if (activeWorld) lockFixedCamera(activeWorld.cameraPresets.hero);
 
   renderer.setSize(s.w, s.h, false);
   composer.setSize(s.w, s.h);
@@ -438,15 +467,62 @@ window.addEventListener('resize', () => {
 });
 
 // 8. Main Fixed-Camera Wallpaper Loop
-const clock = new THREE.Clock();
-
-function animate() {
+let lastFrame = 0;
+let lastEnv;
+let lastWorld;
+function fadeFromPreviousFrame() {
+  transition?.remove();
+  const source = activeWorld ? canvas : landscape.canvas;
+  // WebGL discards its drawing buffer after presentation. Redraw once before changing the scene.
+  if (activeWorld) view.composer.render();
+  const frame = document.createElement('canvas');
+  frame.width = source.width;
+  frame.height = source.height;
+  frame.getContext('2d').drawImage(source, 0, 0);
+  frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated';
+  document.body.appendChild(frame);
+  transition = frame;
+  frame.animate([{opacity:1}, {opacity:0}], 650).onfinish = () => {
+    frame.remove();
+    if (transition === frame) transition = null;
+  };
+}
+function animate(now = 0) {
   requestAnimationFrame(animate);
-  const dt = Math.min(clock.getDelta(), 0.05);
-  const elapsed = clock.elapsedTime;
-
+  if (document.hidden || now - lastFrame < 32) return;
+  const dt = Math.min((now - lastFrame) / 1000, 0.1);
+  lastFrame = now;
+  sceneTime += dt;
+  const elapsed = sceneTime;
   const env = envSystem.evaluate(dt);
+  if (lastWorld === currentWorldId && (env.season !== lastEnv.season ||
+      env.weather !== lastEnv.weather || (!activeWorld && Math.abs(env.hour - lastEnv.hour) > 0.1))) {
+    fadeFromPreviousFrame();
+  }
+  if (activeWorld && env.season !== lastEnv?.season) view.renderer.shadowMap.needsUpdate = true;
+  lastEnv = env;
+  lastWorld = currentWorldId;
+  const worldAudioState = activeWorld
+    ? renderWorld(elapsed, dt, env)
+    : landscape.render(currentWorldId, elapsed, env);
 
+  if (env.lightningTriggered) audio.triggerLightningThunder();
+  audio.setRainFactor(env.rainIntensity);
+  audio.update(dt, {
+    worldId: currentWorldId,
+    season: env.season,
+    nightFactor: env.nightFactor,
+    ...worldAudioState,
+  });
+  titleTimer -= dt;
+  if (titleTimer <= 0) {
+    titleTimer = 1;
+    updateDocumentTitle(env);
+  }
+}
+
+function renderWorld(elapsed, dt, env) {
+  const { renderer, scene, camera, composer, bloomPass, skyDome, ambientLight, hemiLight, sunLight, rimLight, rainSystem, snowSystem } = view;
   skyDome.setColors(env.sky, elapsed);
   scene.background.setHex(env.fog);
   scene.fog.color.setHex(env.fog);
@@ -476,23 +552,8 @@ function animate() {
   rainSystem.update(dt, camera, heroTarget, env.rainIntensity);
   snowSystem.update(elapsed, dt, camera, heroTarget, env.snowIntensity);
 
-  if (env.lightningTriggered) audio.triggerLightningThunder();
-  audio.setRainFactor(env.rainIntensity);
-  audio.update(dt, {
-    worldId: currentWorldId,
-    season: env.season,
-    nightFactor: env.nightFactor,
-    trainPresence: worldAudioState.trainPresence || 0,
-    crossingActive: Boolean(worldAudioState.crossingActive),
-  });
-
-  titleTimer -= dt;
-  if (titleTimer <= 0) {
-    titleTimer = 1.0;
-    updateDocumentTitle(env);
-  }
-
   composer.render();
+  return worldAudioState;
 }
 
 animate();
