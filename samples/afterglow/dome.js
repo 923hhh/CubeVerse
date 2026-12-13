@@ -95,34 +95,32 @@ const dome=(()=>{
   // The two walkers share one umbrella. Work at the source canvas resolution.
   function umbrella(g,s,e){
     const [rim,shadow,cloth,light,rib]=e.night>0.5
-      ? ['#211829','#522537','#91354a','#c37778','#743247']
-      : ['#512a37','#853a47','#c45354','#f7977a','#a3404a'];
+      ? ['#252b3d','#333b50','#465369','#52617a','#3c465b']
+      : ['#3b4858','#4a5a69','#607687','#788d9a','#546775'];
     g.save();
     g.scale(0.5,0.5);
     g.translate(495,575);
-    dot(g,-1,0,2,17,'#37303a');
-    dot(g,0,1,1,13,'#aa8577');
-    dot(g,-2,14,3,3,'#64525a');
-    dot(g,-1,-15,2,4,rim);
-    const widths=[4,8,11,13,15,16,17,18,19,19,20,20];
+    dot(g,0,0,1,14,rim);
+    dot(g,-1,13,2,2,shadow);
+    dot(g,0,-11,1,3,rim);
+    const widths=[5,8,11,13,14,15,16,16,17];
     for(let i=0;i<widths.length;i++){
-      const w=widths[i],y=i-12;
+      const w=widths[i],y=i-widths.length;
       dot(g,-w,y,2*w,1,rim);
       const half=widths[i-1]||0;
       if(!half)continue;
       dot(g,-half,y,2*half,1,shadow);
       dot(g,-half,y,half+round(w*0.44),1,cloth);
-      dot(g,-half,y,i<6?half:2,1,light);
+      dot(g,-half,y,i<4?half:1,1,light);
       dot(g,-round(w*0.52),y,1,1,rib);
       dot(g,round(w*0.42),y,1,1,rib);
     }
-    for(const x of [-20,-10,0,10]){
-      dot(g,x,0,10,1,rim);
-      dot(g,x+2,-1,6,1,rim);
-      dot(g,x+2,0,6,1,'#312339');
+    for(const [x,width] of [[-17,8],[-9,9],[0,9],[9,8]]){
+      dot(g,x,0,width,1,rim);
+      dot(g,x+2,0,width-4,1,shadow);
       dot(g,x,1,1,1,rim);
     }
-    for(const x of [-20,19]){
+    for(const x of [-17,16]){
       const fall=(s*2+(x>0?0.4:0))%1;
       g.globalAlpha=(1-fall)*0.8;
       dot(g,x-floor(fall*3),2+24*fall*fall,1,2,'#d2e8ff');

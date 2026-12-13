@@ -10,9 +10,9 @@ const template=read('index.html','utf8')
 for(const [id,title] of Object.entries({'':'光阴三景',dome:'01-穹顶来信',market:'02-水街慢日',road:'03-落日公路'})){
   const html=template
     .replace('<html ',id?'<html data-scene="'+id+'" ':'<html ')
-    .replace(/'(\w+)\.webp'/g,(_,key)=>{
+    .replace(/'(\w+)\.png'/g,(_,key)=>{
       if(id && key!==id && !(id==='dome' && key==='meadow'))return "''";
-      return "'data:image/webp;base64,"+read(key+'.webp','base64')+"'";
+      return "'data:image/png;base64,"+read(key+'.png','base64')+"'";
     });
   writeFileSync(resolve(dir,title+'.html'),html);
 }

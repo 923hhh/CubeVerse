@@ -8,7 +8,7 @@ const scenes={
   road:{title:'落日公路',painter:road,level:225,tour:[
     ['summer',18.93,'clear'],['autumn',22,'clear'],['winter',14,'snow'],['spring',8.3,'clear']]}
 };
-const pictures={dome:'dome.webp',meadow:'meadow.webp',market:'market.webp',road:'road.webp'};
+const pictures={dome:'dome.png',meadow:'meadow.png',market:'market.png',road:'road.png'};
 const pinned=document.documentElement.dataset.scene;
 const names=Object.keys(scenes), frames=new Map(), art={};
 function schedule(season){
@@ -18,6 +18,7 @@ function schedule(season){
 const home=pinned||location.hash.slice(1);
 let active=names.includes(home)?home:'dome';
 let nowSec=0,lastTick,current,previous,changeAt;
+let pendingFrame;
 let seasonIndex=-1,timeIndex=-1,weatherIndex=0;
 const seasonAt=d=>seasons[floor((d.getMonth()+10)/3)%4];
 function settings(){
@@ -26,11 +27,24 @@ function settings(){
   const hour=timeIndex<0 ? date.getHours()+date.getMinutes()/60 : schedule(season)[timeIndex];
   return [season,hour,weathers[weatherIndex]];
 }
+const sourceFor=(id,season)=>id==='dome' && season!=='winter'?'meadow':id;
+const loading=new Map();
+function loadArt(key){
+  if(!loading.has(key)){
+    const img=new Image();
+    img.src=pictures[key];
+    loading.set(key,img.decode().then(()=>{art[key]=img;}).catch(error=>{
+      loading.delete(key);
+      throw error;
+    }));
+  }
+  return loading.get(key);
+}
 function layer(id,spec){
   const key=id+'-'+spec.join('-');
   if(frames.has(key))return frames.get(key);
   const scene=scenes[id], env=climate(...spec);
-  const src=id==='dome' && spec[0]!=='winter'?'meadow':id;
+  const src=sourceFor(id,spec[0]);
   const pic=illuminate(art[src],scene.painter,env);
   const result={pic,env,scene,spec};
   if(frames.size>=5)frames.delete(frames.keys().next().value);
@@ -67,7 +81,18 @@ function drawTour(id,s){
 }
 function display(){
   const s=nowSec%24;
-  const next=layer(active,settings());
+  const spec=settings();
+  const source=sourceFor(active,spec[0]);
+  if(!art[source]){
+    if(pendingFrame!==source){
+      pendingFrame=source;
+      loadArt(source).catch(error=>console.error('Failed to load artwork',error));
+    }
+    if(current)paint(g,current,s);
+    return;
+  }
+  pendingFrame=null;
+  const next=layer(active,spec);
   if(current!==next){
     previous=current;
     changeAt=performance.now();
@@ -89,7 +114,6 @@ function selectScene(id){
   active=id;
   document.title=scenes[active].title;
   frames.clear();
-  current=previous=null;
   nowSec=0;
   display();
 }
@@ -105,10 +129,12 @@ window.addEventListener('keydown',ev=>{
   }else return;
   display();
 });
-const ready=Promise.all(Object.entries(pictures).map(async([k,url])=>{
-  if(!url)return;
-  const img=new Image();img.src=url;await img.decode();art[k]=img;
-})).then(()=>{
+const ready=(async()=>{
+  const initial=sourceFor(active,settings()[0]);
+  await loadArt(initial);
+  // Let the browser show the original plate while preparing the lighting.
+  g.drawImage(art[initial],0,0,1280,720);
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   selectScene(active);
   requestAnimationFrame(tick);
-});
+})();
