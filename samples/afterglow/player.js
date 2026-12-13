@@ -8,7 +8,7 @@ const scenes={
   road:{title:'落日公路',painter:road,level:225,tour:[
     ['summer',18.93,'clear'],['autumn',22,'clear'],['winter',14,'snow'],['spring',8.3,'clear']]}
 };
-const pictures={dome:'dome.png',meadow:'meadow.png',market:'market.png',road:'road.png'};
+const pictures={dome:'dome.webp',meadow:'meadow.webp',market:'market.webp',road:'road.webp'};
 const pinned=document.documentElement.dataset.scene;
 const names=Object.keys(scenes), frames=new Map(), art={};
 function schedule(season){
